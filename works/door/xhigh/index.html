@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<!-- EmilyDuet:start -->
+<!--
+  自動門不理我（Claude Opus 5.6，強度 xhigh）
+  製作：EmilyDuet（YouTube）https://www.youtube.com/channel/UC3T-DiCgDp4_JdcTGE6ZIFQ
+  原版：https://emilyduet.github.io/opus-demos/works/door/xhigh/
+  專案：https://github.com/emilyduet/opus-demos
+  授權：CC BY-NC 4.0。可以分享和修改，請保留這段、標示 EmilyDuet 並附上原版連結；不可以商業使用。
+-->
+<link rel="canonical" href="https://emilyduet.github.io/opus-demos/works/door/xhigh/"><meta name="author" content="EmilyDuet"><meta name="copyright" content="EmilyDuet，CC BY-NC 4.0"><link rel="license" href="https://creativecommons.org/licenses/by-nc/4.0/">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "CreativeWork", "name": "自動門不理我（Claude Opus 5.6，強度 xhigh）", "url": "https://emilyduet.github.io/opus-demos/works/door/xhigh/", "author": {"@type": "Organization", "name": "EmilyDuet", "url": "https://www.youtube.com/channel/UC3T-DiCgDp4_JdcTGE6ZIFQ"}, "license": "https://creativecommons.org/licenses/by-nc/4.0/", "isBasedOn": "https://github.com/emilyduet/opus-demos"}</script>
+<!-- EmilyDuet:end -->
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>自動門不理我</title>
+<style>
+  html,body{margin:0;height:100%;background:#1a1236;overflow:hidden}
+  canvas{position:fixed;inset:0;margin:auto;display:block;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="搞笑動畫短片：自動門不理上班族，卻替一隻鴿子開門"></canvas>
+<script>
+'use strict';
+/* =====================================================================
+   自動門不理我 —— 40 秒 2D 動畫
+   整支片是「時間 → 畫面」的純函式：draw(t) 只看 t，不累積任何狀態，
+   所以電腦快或慢只會影響流暢度，不會影響節奏。
+   ===================================================================== */
+const W = 1600, H = 900, DUR = 40, TAU = Math.PI * 2;
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+/* ---------- 顏色 ---------- */
+const C = {
+  ink: '#241a45', sky: '#8fdbe4', sky2: '#b4ebec', city: '#6cc3d1', city2: '#58b1c4',
+  hedge: '#3fae83', hedge2: '#2f9270', walk: '#ece2f3', walkLine: '#d3c4e2', curb: '#fff7ea', road: '#5d5388',
+  wall: '#ff7d6b', wallD: '#ec6456', band: '#6246d8', bandD: '#4c34b4', yellow: '#ffd23e',
+  metal: '#f7f4ff', metalD: '#cfc6e6', glass: 'rgba(168,232,240,.62)', warm: '#ffe9a6', warm2: '#ffd873',
+  skin: '#ffcfa6', skinD: '#f3ab84', shirt: '#ffffff', shirtD: '#d9d6f2', pants: '#39459c', pantsD: '#2b3479',
+  tie: '#ec2f4b', bag: '#a8602f', bagD: '#83461f', white: '#ffffff', red: '#ff4b4b', green: '#42e08a',
+  pig: '#949dc2', pigD: '#7680a8', pigL: '#b9c0dc', neckG: '#2fb093', neckP: '#a55fd0', foot: '#ff6b81', eye: '#ff9420'
+};
+const FONT = '"Microsoft JhengHei UI","Microsoft JhengHei","PingFang TC","Noto Sans TC","Noto Sans CJK TC","Heiti TC",sans-serif';
+
+/* ---------- 小工具 ---------- */
+const cl = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const mix = (a, b, k) => a + (b - a) * k;
+const sg = (t, a, b) => cl((t - a) / (b - a));
+const rnd = i => { const s = Math.sin(i * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const E = {
+  lin: x => x, in: x => x * x * x, out: x => 1 - (1 - x) ** 3, in2: x => x * x, out2: x => 1 - (1 - x) ** 2,
+  io: x => x < .5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2, sm: x => x * x * (3 - 2 * x),
+  back: x => 1 + 3.2 * (x - 1) ** 3 + 2.2 * (x - 1) ** 2,
+  el: x => x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2 ** (-9 * x) * Math.sin((x * 9 - .75) * TAU / 3),
+  step: x => x > 0 ? 1 : 0
+};
+/* 數值軌：[時間, 值, 緩動]，緩動用在「走到這個點」的那一段 */
+function tr(keys, t) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (t < keys[i][0]) {
+      const a = keys[i - 1], b = keys[i], e = b[2] || E.sm;
+      if (e === E.step) return a[1];
+      return mix(a[1], b[1], e((t - a[0]) / (b[0] - a[0])));
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+/* 姿勢軌：[開始時間, 姿勢, 轉換秒數, 緩動]；轉完就定住，方便做「啪一下擺好、停住」 */
+function pose(keys, t) {
+  let i = 0;
+  while (i < keys.length - 1 && t >= keys[i + 1][0]) i++;
+  const k = keys[i], to = k[1], from = i ? keys[i - 1][1] : to;
+  const e = (k[3] || E.out)(cl((t - k[0]) / (k[2] || .001)));
+  const o = {};
+  for (const n in to) o[n] = typeof to[n] === 'number' ? mix(from[n], to[n], e) : to[n];
+  return o;
+}
+/* 小碎步：頭先伸出去、身體再跟上（鴿子和學鴿子的人共用同一套） */
+function peck(t, a, step, n, x0, x1) {
+  const q = cl((t - a) / (step * n)) * n, i = Math.min(Math.floor(q), n - 1), u = q - i, L = (x1 - x0) / n;
+  const m = E.sm(sg(u, .28, .92)), on = t > a && t < a + step * n;
+  const swing = -L / 2 + L * m, stay = L / 2 - L * m, lift = on ? Math.sin(Math.PI * m) : 0;
+  return { x: x0 + L * (i + m), hb: on ? (u < .2 ? E.back(u / .2) : 1 - m) : 0, on, i, u, m, L,
+    ax: i % 2 ? stay : swing, ay: i % 2 ? 0 : lift, bx: i % 2 ? swing : stay, by: i % 2 ? lift : 0 };
+}
+
+/* ---------- 基本筆觸 ---------- */
+function fs(fill, lw = 8, stroke = C.ink) {
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = stroke; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke(); }
+}
+function poly(...p) { ctx.beginPath(); ctx.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) ctx.lineTo(p[i], p[i + 1]); ctx.closePath(); }
+function rr(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+function el(x, y, a, b = a, r = 0) { ctx.beginPath(); ctx.ellipse(x, y, Math.abs(a), Math.abs(b), r, 0, TAU); }
+function line(x0, y0, x1, y1, lw, col = C.ink) { ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); fs(null, lw, col); }
+/* 橡皮管手腳：兩點加一個彎曲量 */
+function hose(x0, y0, x1, y1, b, w, col, o = 9) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1;
+  const mx = (x0 + x1) / 2 + dy / L * b * 2, my = (y0 + y1) / 2 - dx / L * b * 2;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(mx, my, x1, y1);
+  if (o) { ctx.strokeStyle = C.ink; ctx.lineWidth = w + o * 2; ctx.stroke(); }
+  ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+  return Math.atan2(y1 - my, x1 - mx);
+}
+
+/* ---------- 大字狀聲詞 ---------- */
+function word(s, x, y, size, t, a, b, o = {}) {
+  if (t < a || t > b) return;
+  const ch = [...s], n = ch.length, st = o.st ?? .045;
+  const out = t > b - .12 ? 1 - (t - b + .12) / .12 : 1;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(o.rot || 0);
+  if (o.burst) {
+    const k = E.back(cl((t - a) / .14)) * out;
+    ctx.save(); ctx.scale(k, k); ctx.rotate(.1);
+    const R = size * (o.br || 1.25), N = 15;
+    ctx.beginPath();
+    for (let i = 0; i < N * 2; i++) {
+      const r = (i % 2 ? .66 : 1 + rnd(i + size) * .28) * R, g = i / N * Math.PI;
+      ctx.lineTo(Math.cos(g) * r * (o.bw || 1.25), Math.sin(g) * r * .82);
+    }
+    ctx.closePath(); ctx.translate(10, 12); fs(C.ink, 14); ctx.translate(-10, -12); fs(o.burst, 12);
+    ctx.restore();
+  }
+  ctx.font = `900 ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  for (let pass = 0; pass < 3; pass++) {
+    ch.forEach((c, i) => {
+      const u = t - a - i * st; if (u <= 0) return;
+      const k = E.back(cl(u / .15)) * out;
+      const jt = o.shake ? Math.floor(t * 24) : 0;
+      const jx = o.shake ? (rnd(jt + i * 7) - .5) * o.shake : 0, jy = o.shake ? (rnd(jt * 3 + i) - .5) * o.shake : 0;
+      ctx.save();
+      ctx.translate((i - (n - 1) / 2) * size * (o.sp || 1) + jx, (i % 2 ? -1 : 1) * size * (o.wob ?? .05) + jy + (o.rise ? -u * o.rise : 0));
+      ctx.rotate((rnd(i + n * 3 + size) - .5) * (o.tilt ?? .24)); ctx.scale(k, k * (o.tall || 1));
+      if (pass === 0) { ctx.strokeStyle = C.ink; ctx.lineWidth = size * .26; ctx.translate(size * .035, size * .055); ctx.strokeText(c, 0, 0); }
+      if (pass === 1) { ctx.strokeStyle = C.ink; ctx.lineWidth = size * .26; ctx.strokeText(c, 0, 0); }
+      if (pass === 2) { ctx.fillStyle = ctx.strokeStyle = o.col || C.white; ctx.lineWidth = size * (o.fat ?? .02); ctx.strokeText(c, 0, 0); ctx.fillText(c, 0, 0); }
+      ctx.restore();
+    });
+  }
+  ctx.restore();
+}
+function label(s, x, y, size, col = C.ink, weight = 900) {
+  ctx.font = `${weight} ${size}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = col; ctx.fillText(s, x, y);
+}
+function vlabel(s, x, y, size, col, gap = 1.08) { [...s].forEach((c, i) => label(c, x, y + i * size * gap, size, col)); }
+
+/* 對話泡泡（全片只用 3 個） */
+function bubble(x, y, w, h, tx, ty, t, a, b, inner) {
+  if (t < a || t > b) return;
+  const k = E.back(cl((t - a) / .18)) * (b < DUR && t > b - .1 ? (b - t) / .1 : 1);
+  ctx.save(); ctx.translate(tx, ty); ctx.scale(k, k); ctx.translate(-tx, -ty);
+  const s = tx < x ? -1 : 1, bx = x + s * w * .18;
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h * .42); fs(null, 18);
+  poly(bx - 24, y + h / 2 - 10, tx, ty, bx + 24, y + h / 2 - 10); fs(C.white, 18);
+  ctx.beginPath(); ctx.roundRect(x - w / 2, y - h / 2, w, h, h * .42); fs(C.white, 0);
+  poly(bx - 24, y + h / 2 - 12, tx, ty, bx + 24, y + h / 2 - 12); fs(C.white, 0);
+  inner(); ctx.restore();
+}
+/* 集中線 */
+function focus(x, y, r, col, seed, a = 1) {
+  ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = col; ctx.beginPath();
+  for (let i = 0; i < 64; i++) {
+    const g = (i + rnd(i + seed) * .8) / 64 * TAU, w = .008 + rnd(i * 3 + seed) * .022, q = r * (1 + rnd(i * 5 + seed) * .35);
+    ctx.moveTo(x + Math.cos(g) * q, y + Math.sin(g) * q * .75);
+    ctx.lineTo(x + Math.cos(g - w) * 1900, y + Math.sin(g - w) * 1900); ctx.lineTo(x + Math.cos(g + w) * 1900, y + Math.sin(g + w) * 1900);
+  }
+  ctx.fill(); ctx.restore();
+}
+function puff(x, y, u, s = 1, n = 5, seed = 0) {
+  if (u <= 0 || u >= 1) return;
+  for (let i = 0; i < n; i++) {
+    const g = Math.PI + rnd(i + seed) * Math.PI, d = E.out(u) * (50 + rnd(i * 2 + seed) * 60) * s;
+    el(x + Math.cos(g) * d * 1.3, y + Math.sin(g) * d * .5 - 8, Math.max(.1, (1 - u) * (16 + rnd(i * 4 + seed) * 16) * s)); fs(C.white, Math.min(6, (1 - u) * 14 * s));
+  }
+}
+function spark(x, y, r, col = C.white) {
+  if (r <= 0) return;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const g = i / 8 * TAU - Math.PI / 2, q = i % 2 ? r * .26 : r; ctx.lineTo(x + Math.cos(g) * q, y + Math.sin(g) * q); }
+  ctx.closePath(); fs(col, 7);
+}
+
+/* =====================================================================
+   角色：上班族
+   ===================================================================== */
+const BASE = {
+  y: 0, rot: 0, sx: 1, sy: 1, hip: 120, hx: 0, lean: .02, tl: 105, na: .06, nl: 66, hr: 0, hsx: 1, hsy: 1,
+  flx: -24, fly: 0, frx: 20, fry: 0, fa: 0, lk: 3, rk: 3,
+  lx: 40, ly: 88, lb: -6, rx: -26, ry: 92, rb: 12, bagA: 0, hand: 'fist',
+  f: .6, px: .5, py: 0, lid: 0, lid2: 0, ps: 1, es: 1, by: 0, ba: 0, e: 'open', m: 'smile', mo: 1, jaw: 0, tie: 0, tuft: 0, sweat: 0,
+  fla: 0, fra: 0, nb: 0, watch: 0
+};
+const P = o => Object.assign({}, BASE, o);
+
+function handShape(x, y, g, type) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(g);
+  const fingers = type === 'open' ? [[-.75, 20], [-.25, 25], [.2, 25], [.65, 21], [1.7, 19]] : type === 'point' ? [[0, 32]] : [];
+  ctx.lineCap = 'round';
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.strokeStyle = ctx.fillStyle = pass ? C.skin : C.ink;
+    for (const [q, l] of fingers) { ctx.lineWidth = pass ? 9 : 22; ctx.beginPath(); ctx.moveTo(4, 0); ctx.lineTo(4 + Math.cos(q) * l, Math.sin(q) * l); ctx.stroke(); }
+    el(4, 0, pass ? 15 : 21); ctx.fill();
+  }
+  ctx.restore();
+}
+function shoe(x, y, g) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(g);
+  ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-19, -14); ctx.quadraticCurveTo(-16, -27, 0, -25);
+  ctx.quadraticCurveTo(10, -18, 24, -17); ctx.quadraticCurveTo(39, -14, 38, 0); ctx.closePath(); fs('#6d3b5c', 7);
+  ctx.restore();
+}
+function bagShape(x, y, g) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(g);
+  ctx.beginPath(); ctx.roundRect(-17, -5, 34, 26, 9); fs(null, 9);
+  rr(-48, 14, 96, 66, 11); fs(C.bag, 8);
+  ctx.fillStyle = C.bagD; ctx.fillRect(-44, 38, 88, 8); rr(-9, 32, 18, 20, 4); fs(C.yellow, 6);
+  ctx.restore();
+}
+function eyeball(x, y, w, p, near) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(w * p.es, p.es);
+  const lid = cl(p.lid + (near ? p.lid2 : 0));
+  if (p.e === 'open' && lid < .97) {
+    el(0, 0, 17, 22); ctx.save(); ctx.fillStyle = C.white; ctx.fill(); ctx.clip();
+    el(p.px * 8, p.py * 11, 8.5 * p.ps, 10.5 * p.ps); ctx.fillStyle = C.ink; ctx.fill();
+    if (p.ps > .6) { el(p.px * 8 + 3, p.py * 11 - 4, 3); ctx.fillStyle = C.white; ctx.fill(); }
+    if (lid > .02) { ctx.fillStyle = C.skinD; ctx.fillRect(-20, -26, 40, 4 + 44 * lid); line(-20, -22 + 44 * lid, 20, -22 + 44 * lid, 6); }
+    ctx.restore(); el(0, 0, 17, 22); fs(null, 6);
+  } else {
+    ctx.beginPath();
+    if (p.e === 'happy') ctx.arc(0, 8, 15, Math.PI * 1.08, Math.PI * 1.92);
+    else if (p.e === 'x') { const s = near ? 1 : -1; ctx.moveTo(-12 * s, -12); ctx.lineTo(10 * s, 0); ctx.lineTo(-12 * s, 12); }
+    else ctx.arc(0, -8, 15, Math.PI * .1, Math.PI * .9);
+    fs(null, 8);
+  }
+  ctx.restore();
+}
+function mouth(x, y, w, p) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(w, 1);
+  const m = p.m; ctx.beginPath();
+  if (m === 'smile') { ctx.arc(0, -10, 20, Math.PI * .15, Math.PI * .85); fs(null, 7); }
+  else if (m === 'flat') { ctx.moveTo(-17, 0); ctx.lineTo(17, 0); fs(null, 8); }
+  else if (m === 'sad') { ctx.arc(0, 18, 19, Math.PI * 1.17, Math.PI * 1.83); fs(null, 8); }
+  else if (m === 'wavy') { ctx.moveTo(-22, 2); ctx.bezierCurveTo(-12, -12, -6, 12, 2, 0); ctx.bezierCurveTo(8, -10, 14, 10, 22, -2); fs(null, 7); }
+  else if (m === 'smirk') { ctx.moveTo(-18, 4); ctx.quadraticCurveTo(8, 12, 22, -10); fs(null, 8); ctx.beginPath(); ctx.moveTo(16, -15); ctx.lineTo(27, -6); fs(null, 6); }
+  else if (m === 'o') { ctx.ellipse(0, 4, 11, 14 * p.mo, 0, 0, TAU); fs('#7c1d3f', 7); }
+  else if (m === 'grin') { ctx.moveTo(-24, -9); ctx.quadraticCurveTo(0, -3, 24, -9); ctx.quadraticCurveTo(20, 22, 0, 22); ctx.quadraticCurveTo(-20, 22, -24, -9); ctx.closePath(); fs(C.white, 7); line(-20, 6, 20, 6, 3.5); }
+  else if (m === 'grit') { ctx.roundRect(-23, -10, 46, 22, 8); fs(C.white, 7); line(-20, 1, 20, 1, 3.5); [-10, 1, 12].forEach(q => line(q, -8, q, 10, 3.5)); }
+  else if (m === 'open') { ctx.moveTo(-23, -8); ctx.quadraticCurveTo(0, -2, 23, -8); ctx.quadraticCurveTo(22, 14 + 14 * p.mo, 0, 16 + 14 * p.mo); ctx.quadraticCurveTo(-22, 14 + 14 * p.mo, -23, -8); ctx.closePath(); ctx.save(); fs('#7c1d3f', 0); ctx.clip(); el(2, 24 + 10 * p.mo, 16, 14); ctx.fillStyle = '#ff7f8f'; ctx.fill(); ctx.fillStyle = C.white; ctx.fillRect(-20, -10, 40, 9); ctx.restore(); ctx.beginPath(); ctx.moveTo(-23, -8); ctx.quadraticCurveTo(0, -2, 23, -8); ctx.quadraticCurveTo(22, 14 + 14 * p.mo, 0, 16 + 14 * p.mo); ctx.quadraticCurveTo(-22, 14 + 14 * p.mo, -23, -8); ctx.closePath(); fs(null, 7); }
+  else if (m === 'jaw') { ctx.roundRect(-19, -10, 38, 26 + p.jaw, 19); ctx.save(); fs('#7c1d3f', 0); ctx.clip(); el(0, 14 + p.jaw, 17, 22); ctx.fillStyle = '#ff7f8f'; ctx.fill(); ctx.fillStyle = C.white; ctx.fillRect(-16, -11, 32, 9); ctx.restore(); ctx.beginPath(); ctx.roundRect(-19, -10, 38, 26 + p.jaw, 19); fs(null, 7); }
+  else if (m === 'beak') { ctx.moveTo(-6, -13); ctx.quadraticCurveTo(24, -14, 44, 0); ctx.quadraticCurveTo(24, 14, -6, 13); ctx.closePath(); fs('#ff8d8d', 7); line(6, 0, 36, 0, 4.5); }
+  ctx.restore();
+}
+function leg(hx, hy, fx, fy, fa, k, col) { hose(hx, hy, fx - 3, -fy - 20, k, 32, col, 7); shoe(fx, -fy, fa); }
+
+function man(p) {
+  const s = Math.sin(p.f), c = Math.cos(p.f), dir = s >= 0 ? 1 : -1;
+  /* 影子 */
+  ctx.save(); ctx.globalAlpha *= .22; el(p.x + p.hx * .4, p.gy + 6, (74 - cl(p.y / 8, 0, 40)) * p.sx, 13); ctx.fillStyle = C.ink; ctx.fill(); ctx.restore();
+  ctx.save();
+  ctx.translate(p.x, p.gy - p.y); ctx.rotate(p.rot); ctx.scale(p.sx, p.sy);
+  const hx = p.hx, hy = -p.hip, shx = hx + Math.sin(p.lean) * p.tl, shy = hy - Math.cos(p.lean) * p.tl;
+  const hdx = shx + Math.sin(p.na) * p.nl, hdy = shy - Math.cos(p.na) * p.nl;
+  /* 遠側手＋公事包 */
+  const lsx = shx + 12, lsy = shy + 16, lhx = lsx + p.lx, lhy = lsy + p.ly;
+  if (!p.legsHide) {
+    if (p.ghost) for (let i = 1; i < 4; i++) {
+      ctx.save(); ctx.globalAlpha *= .3; const a = p.ghost + i * TAU / 4;
+      hose(hx, hy, -Math.cos(a) * 82, hy + 62 - Math.sin(a) * 46, 8, 30, C.pants, 0); ctx.restore();
+    }
+    leg(hx + 13, hy + 2, p.frx, p.fry, p.fa + (p.fra || 0), p.rk, C.pantsD);
+  }
+  hose(lsx, lsy, lhx, lhy, p.lb, 23, C.shirtD, 7);
+  if (p.bag !== 0) bagShape(lhx, lhy, p.bagA);
+  handShape(lhx, lhy, Math.PI / 2, p.lhand || 'fist');
+  leg(hx - 13, hy + 2, p.flx, p.fly, p.fa + (p.fla || 0), p.lk, C.pants);
+  /* 脖子 */
+  hose(shx, shy + 14, hdx, hdy + 20, p.nb || 0, 28, C.skinD, 7);
+  /* 身體 */
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(p.lean);
+  const T = p.tl, body = new Path2D();
+  body.moveTo(-34, 14); body.bezierCurveTo(-48, -26, -47, -T + 26, -35, -T + 4); body.quadraticCurveTo(0, -T - 13, 35, -T + 4);
+  body.bezierCurveTo(47, -T + 26, 46, -26, 34, 14); body.quadraticCurveTo(0, 26, -34, 14); body.closePath();
+  ctx.fillStyle = C.shirt; ctx.fill(body); ctx.save(); ctx.clip(body);
+  ctx.fillStyle = C.shirtD; ctx.fillRect(-60, -T - 20, 36, T + 60);
+  ctx.fillStyle = C.pants; ctx.fillRect(-60, -10, 120, 50); ctx.fillStyle = C.ink; ctx.fillRect(-60, -16, 120, 8);
+  ctx.restore();
+  ctx.lineWidth = 8; ctx.strokeStyle = C.ink; ctx.lineJoin = 'round'; ctx.stroke(body);
+  /* 領帶：會甩、會往下垂 */
+  ctx.save(); ctx.translate(16 * s, -T + 9); ctx.rotate(-p.lean * .9 + p.tie);
+  poly(-7, 8, -14, 66, 0, 84, 14, 66, 7, 8); fs(C.tie, 6); poly(-10, -4, 10, -4, 7, 12, -7, 12); fs(C.tie, 6);
+  ctx.restore();
+  ctx.restore();
+  /* 近側手（下巴掉下來時改畫在頭後面，才不會擋住嘴） */
+  const rsx = shx - 13, rsy = shy + 19, rhx = rsx + p.rx, rhy = rsy + p.ry;
+  const nearArm = () => {
+    const g = hose(rsx, rsy, rhx, rhy, p.rb, 24, C.shirt, 7);
+    if (p.watch) { ctx.save(); ctx.translate(rhx - Math.cos(g) * 29, rhy - Math.sin(g) * 29); ctx.rotate(g); rr(-6, -17, 12, 34, 4); fs(C.ink, 5); el(0, 0, 11); fs(C.yellow, 5); ctx.restore(); }
+    handShape(rhx, rhy, g, p.hand);
+  };
+  if (p.jaw) nearArm();
+  /* 頭 */
+  ctx.save(); ctx.translate(hdx, hdy); ctx.rotate(p.hr); ctx.scale(p.hsx, p.hsy);
+  const R = 61, j = p.jaw;
+  if (c > .25) { el(dir * R * c * 1.02, 6, 13, 16); fs(C.skinD, 7); }
+  /* 油頭 */
+  ctx.beginPath(); ctx.moveTo(-54, -34); ctx.bezierCurveTo(-54 + s * 12, -92, 10 + s * 10, -96, 38 + s * 14, -82);
+  ctx.quadraticCurveTo(64 + s * 6, -70, 52, -34); ctx.closePath(); fs(C.ink, 6);
+  ctx.beginPath(); ctx.moveTo(-26, -76); ctx.quadraticCurveTo(-34 - p.tuft * 20, -104, -52 - p.tuft * 34, -100 + Math.abs(p.tuft) * 16); fs(null, 8);
+  const hd = new Path2D();
+  hd.moveTo(-R, -8); hd.bezierCurveTo(-R, -78, R, -78, R, -8); hd.lineTo(R - 2, 14 + j * .8);
+  hd.bezierCurveTo(R - 6, 64 + j, -R + 10, 66 + j, -R + 3, 16 + j * .5); hd.closePath();
+  ctx.fillStyle = C.skin; ctx.fill(hd); ctx.save(); ctx.clip(hd);
+  const yr = mix(12, -34, cl(s / .5)), yl = mix(12, -34, cl(-s / .5));
+  ctx.beginPath(); ctx.moveTo(80, yr); ctx.lineTo(47, yr); ctx.quadraticCurveTo(44, -34, 26, -37); ctx.quadraticCurveTo(0, -44, -26, -37);
+  ctx.quadraticCurveTo(-44, -34, -47, yl); ctx.lineTo(-80, yl); ctx.lineTo(-80, -90); ctx.lineTo(80, -90); ctx.closePath(); fs(C.ink, 0);
+  ctx.globalAlpha *= .5; el(s * 58 - 26 * c, 26, 13, 9); ctx.fillStyle = '#ff9d8a'; ctx.fill();
+  ctx.restore();
+  ctx.lineWidth = 8; ctx.strokeStyle = C.ink; ctx.stroke(hd);
+  if (Math.abs(s) > .12) { el(-dir * R * c * .98, 8, 13, 16); fs(C.skin, 7); ctx.beginPath(); ctx.arc(-dir * R * c * .98, 8, 6, 1, 4.6); fs(null, 4); }
+  const g1 = p.f - .37, g2 = p.f + .37, e1 = Math.sin(g1) * 57, e2 = Math.sin(g2) * 57, w1 = Math.max(.62, Math.cos(g1)), w2 = Math.max(.62, Math.cos(g2));
+  eyeball(e1, -6, w1, p, true); eyeball(e2, -6, w2, p, false);
+  for (const [ex, w, q] of [[e1, w1, 1], [e2, w2, -1]]) {
+    ctx.save(); ctx.translate(ex, -37 * mix(1, p.es, .6) - p.by); ctx.rotate(q * p.ba); line(-14 * w, 0, 14 * w, 0, 10); ctx.restore();
+  }
+  mouth(s * 45, 34, Math.max(.6, c), p);
+  el(s * 62, 12, 13, 11); fs(C.skinD, 7);
+  if (p.sweat > 0) for (let i = 0; i < 3; i++) {
+    const q = [[-R - 16, -34], [-R - 6, -66], [R + 20, -58]][i];
+    ctx.save(); ctx.translate(q[0], q[1]); ctx.rotate([-.9, -.4, .7][i]); ctx.scale(p.sweat, p.sweat);
+    ctx.beginPath(); ctx.moveTo(0, -15); ctx.quadraticCurveTo(13, 6, 0, 10); ctx.quadraticCurveTo(-13, 6, 0, -15); ctx.closePath(); fs('#bdf1ff', 6); ctx.restore();
+  }
+  ctx.restore();
+  if (!p.jaw) nearArm();
+  if (p.wheel) { /* 揮手揮成電風扇 */
+    ctx.save(); ctx.globalAlpha *= .85;
+    for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(rsx, rsy, 60 + i * 13, p.wheel - 1.5 + i * .16, p.wheel - .25); fs(null, i === 4 ? 6 : 5, i % 2 ? C.white : C.ink); }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/* 摔扁的上班族：整個人變成一片 */
+function pancake(x, gy, q) {
+  ctx.save(); ctx.globalAlpha *= .22; el(x, gy + 8, 250, 15); ctx.fillStyle = C.ink; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(x, gy); ctx.scale(1 + (1 - q) * .1, q);
+  for (const d of [-1, 1]) { hose(d * 60, -14, d * 176, -9, 0, 22, d < 0 ? C.pants : C.pantsD, 7); ctx.save(); ctx.translate(d * 176, 0); ctx.scale(d, .8); shoe(0, 0, 0); ctx.restore(); }
+  ctx.save(); ctx.translate(262, -14); ctx.scale(1, .36); rr(-52, -34, 104, 68, 14); fs(C.bag, 11); rr(-12, -14, 24, 26, 5); fs(C.yellow, 9); ctx.restore();
+  hose(-90, -30, -226, -22, 6, 20, C.shirt, 7); handShape(-230, -21, Math.PI, 'open'); hose(90, -30, 206, -24, -6, 20, C.shirt, 7); handShape(208, -24, 0, 'fist');
+  el(0, -26, 142, 24); fs(C.shirt, 8); poly(-10, -18, 10, -18, 52, -5, 8, -3, -8, -3); fs(C.tie, 6);
+  el(-124, -54, 14, 12); fs(C.skin, 7); el(124, -54, 14, 12); fs(C.skin, 7);
+  el(0, -56, 124, 33); fs(C.skin, 8);
+  ctx.beginPath(); ctx.moveTo(-121, -64); ctx.bezierCurveTo(-116, -104, 116, -104, 121, -64); ctx.quadraticCurveTo(60, -78, 0, -78); ctx.quadraticCurveTo(-60, -78, -121, -64); ctx.closePath(); fs(C.ink, 7);
+  ctx.beginPath(); ctx.moveTo(-14, -92); ctx.quadraticCurveTo(-30, -128, -52, -120); fs(null, 8);
+  for (const d of [-1, 1]) { line(d * 62, -66, d * 36, -57, 8); line(d * 62, -48, d * 36, -57, 8); }
+  el(0, -53, 15, 8); fs(C.skinD, 6); ctx.beginPath(); ctx.moveTo(-34, -37); ctx.bezierCurveTo(-20, -46, -10, -28, 0, -37); ctx.bezierCurveTo(12, -46, 20, -28, 34, -37); fs(null, 7);
+  ctx.restore();
+}
+
+/* =====================================================================
+   角色：鴿子（全片最淡定的一位）
+   ===================================================================== */
+function pigeonHead(x, y, p) {
+  poly(x + 15, y - 5, x + 42, y + 5 + (p.beak || 0) * -2, x + 15, y + 9); fs('#ffb84d', 6);
+  el(x + 17, y - 5, 6, 5); fs(C.white, 4);
+  el(x, y, 22, 21); fs(C.pig, 0);
+  ctx.save(); el(x + 5, y - 4, 10); fs(C.eye, 5); ctx.clip();
+  el(x + 5 + (p.px || 0) * 4, y - 4 + (p.py || 0) * 4, 4.6 * (p.ps || 1)); ctx.fillStyle = C.ink; ctx.fill();
+  if (p.lid) { ctx.fillStyle = C.pigD; ctx.fillRect(x - 8, y - 18, 28, 4 + 20 * p.lid); line(x - 8, y - 14 + 20 * p.lid, x + 20, y - 14 + 20 * p.lid, 5); }
+  ctx.restore(); el(x + 5, y - 4, 10); fs(null, 5);
+}
+function pigeon(p) {
+  const S = p.s || 1.4;
+  ctx.save(); ctx.globalAlpha *= .22; el(p.x - 6, p.gy + 4, 62 * S * .8, 9); ctx.fillStyle = C.ink; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(p.x, p.gy - (p.y || 0)); ctx.scale(S * (p.flip || 1), S); ctx.rotate(p.rot || 0);
+  const bob = (p.bob || 0), leg1 = (hx, fx, fy) => {
+    hose(hx, -28, fx, -fy - 3, 3, 5, C.foot, 4);
+    ctx.save(); ctx.translate(fx, -fy - 2); ctx.rotate(fy * .02); for (let k = 0; k < 2; k++) { [[15, 1], [12, -4], [-9, 1]].forEach(q => line(0, 0, q[0], q[1], k ? 5 : 12, k ? C.foot : C.ink)); } ctx.restore();
+  };
+  leg1(8, 4 + (p.bx || 0) / S, (p.by || 0) * 13); leg1(-4, -2 + (p.ax || 0) / S, (p.ay || 0) * 13);
+  const hb = p.hb || 0, hx = 38 + hb * 17, hy = -112 + hb * 7 - (p.up || 0) * 8 + bob;
+  const shapes = pass => {
+    poly(-34, -66 + bob, -100, -46 + bob, -98, -26 + bob, -34, -34 + bob); pass ? fs(C.pigD, 0) : fs(null, 15);
+    el(-2, -54 + bob, 50, 33, -.2); pass ? fs(C.pig, 0) : fs(null, 15);
+    ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(24, -66 + bob); ctx.quadraticCurveTo(30 + hb * 4, -86 + bob, hx - 2, hy + 6);
+    if (pass) { ctx.strokeStyle = C.neckP; ctx.lineWidth = 36; ctx.stroke(); ctx.beginPath(); ctx.moveTo(29 + hb * 5, -80 + bob); ctx.quadraticCurveTo(32 + hb * 8, -90 + bob, hx - 2, hy + 8); ctx.strokeStyle = C.neckG; ctx.lineWidth = 32; ctx.stroke(); }
+    else { ctx.strokeStyle = C.ink; ctx.lineWidth = 51; ctx.stroke(); el(hx, hy, 22, 21); fs(null, 15); }
+  };
+  shapes(0); shapes(1);
+  ctx.beginPath(); ctx.moveTo(18, -66 + bob); ctx.bezierCurveTo(6, -84 + bob, -36, -76 + bob, -74, -40 + bob); ctx.bezierCurveTo(-44, -26 + bob, 8, -26 + bob, 18, -66 + bob); ctx.closePath(); fs(C.pigL, 6);
+  line(-20, -66 + bob, -36, -36 + bob, 7); line(-36, -60 + bob, -52, -36 + bob, 7);
+  if (p.tilt) { ctx.translate(hx, hy); ctx.rotate(p.tilt); ctx.translate(-hx, -hy); }
+  pigeonHead(hx, hy, p);
+  ctx.restore();
+}
+function cup(x, y, g, s = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(g); ctx.scale(s, s);
+  ctx.beginPath(); ctx.arc(20, -2, 11, -1.4, 1.5); fs(null, 15); ctx.beginPath(); ctx.arc(20, -2, 11, -1.4, 1.5); fs(null, 6, C.white);
+  ctx.beginPath(); ctx.moveTo(-22, -22); ctx.lineTo(22, -22); ctx.quadraticCurveTo(22, 20, 6, 20); ctx.lineTo(-6, 20); ctx.quadraticCurveTo(-22, 20, -22, -22); ctx.closePath(); fs(C.white, 7);
+  ctx.fillStyle = C.tie; ctx.fillRect(-19, -8, 38, 7); el(0, -22, 22, 5); fs('#6b3a1e', 6);
+  ctx.restore();
+}
+/* 坐著喝咖啡的鴿子（畫的時候面向右，外面再翻面） */
+function pigeonSit(x, y, S, sip, p, t) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(-S, S);
+  /* 二郎腿 */
+  hose(6, -10, 44, 6, -4, 6, C.foot, 4); hose(44, 6, 38, 62, 0, 6, C.foot, 4);
+  hose(2, -12, 58, -10, -5, 6, C.foot, 4); hose(58, -10, 72, 38 + Math.sin(t * 5) * 4, 4, 6, C.foot, 4);
+  for (const [fx, fy, g] of [[38, 64, 0], [72, 40 + Math.sin(t * 5) * 4, .5]]) { ctx.save(); ctx.translate(fx, fy); ctx.rotate(g); for (let k = 0; k < 2; k++) [[17, 2], [13, -5], [-9, 2]].forEach(q => line(0, 0, q[0], q[1], k ? 6 : 14, k ? C.foot : C.ink)); ctx.restore(); }
+  const hx = 20 + sip * 3, hy = -148 - sip * 3;
+  for (let pass = 0; pass < 2; pass++) {
+    poly(-24, -40, -72, 14, -56, 26, -4, -6); pass ? fs(C.pigD, 0) : fs(null, 15);
+    el(0, -52, 46, 56, .1); pass ? fs(C.pig, 0) : fs(null, 15);
+    ctx.beginPath(); ctx.moveTo(4, -88); ctx.quadraticCurveTo(8, -118, hx - 3, hy + 8);
+    if (pass) { ctx.strokeStyle = C.neckP; ctx.lineWidth = 42; ctx.stroke(); ctx.beginPath(); ctx.moveTo(8, -108); ctx.lineTo(hx - 3, hy + 8); ctx.strokeStyle = C.neckG; ctx.lineWidth = 36; ctx.stroke(); }
+    else { ctx.strokeStyle = C.ink; ctx.lineWidth = 57; ctx.stroke(); el(hx, hy, 22, 21); fs(null, 15); }
+  }
+  pigeonHead(hx, hy, p);
+  /* 翅膀當手，端咖啡 */
+  const cx = mix(72, 62, sip), cy = mix(-74, -128, sip), g = mix(0, -.55, sip);
+  cup(cx, cy, g, 1);
+  ctx.beginPath(); ctx.moveTo(-20, -90); ctx.bezierCurveTo(-46, -50, -18, -14, 14, mix(-34, -52, sip));
+  ctx.quadraticCurveTo(mix(38, 34, sip), mix(-44, -76, sip), cx - 10, cy + 16); ctx.quadraticCurveTo(cx - 22, cy - 2, cx - 26, cy + 4);
+  ctx.quadraticCurveTo(24, mix(-62, -92, sip), 8, -84); ctx.quadraticCurveTo(-6, -104, -20, -90); ctx.closePath(); fs(C.pigL, 7);
+  line(-14, -48, 2, -38, 6); line(-10, -62, 8, -52, 6);
+  ctx.restore();
+}
+
+/* =====================================================================
+   場景：斜投影的店門。牆面用一個 transform 就能把正面圖畫成斜的。
+   ===================================================================== */
+const DOOR = { x: 840, y: 690 };                  /* 牆的遠端底角 */
+const U = 440, KX = 350 / U, KY = 120 / U, HU0 = 60, HU1 = 380, HV = 440;
+const plane = (A, fn) => { ctx.save(); ctx.transform(KX, KY, 0, 1, A.x, A.y); fn(); ctx.restore(); };
+function holePath(A) {
+  const q = (u, v) => [A.x + u * KX, A.y + u * KY - v];
+  const a = q(HU0, HV), b = q(HU1, HV), c = q(HU1, 0), d = q(HU0, 0);
+  ctx.moveTo(...a); ctx.lineTo(...b); ctx.lineTo(...c); ctx.lineTo(...d); ctx.closePath();
+}
+/* 角色穿過門：門平面左邊全看得到，右邊只能從門洞看到 */
+function throughDoor(A, fn) { ctx.save(); ctx.beginPath(); ctx.rect(-4000, -4000, 4000 + A.x + 175, 9000); holePath(A); ctx.clip(); fn(); ctx.restore(); }
+
+/* 門上的感應器：有一隻很會擺臉色的眼睛 */
+function sensor(x, y, s, e) {
+  const ey = e.py * (1 - e.lid * .6) + e.lid * .62;
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s);
+  rr(-74, -30, 148, 60, 20); fs('#3a2c66', 8);
+  el(-52, 0, 8); fs(e.on ? C.green : C.red, 5); el(54, 0, 6); fs('#6f5da8', 4);
+  const r = 24 * (e.big || 1);
+  el(0, 0, r + 5, r + 5); fs(C.metalD, 6);
+  ctx.save(); el(0, 0, r, r); fs(C.white, 0); ctx.clip();
+  el(e.px * 11, ey * 11, 10 * (e.ps || 1)); fs(e.on ? '#12a45c' : C.ink, 0); el(e.px * 11 + 3, ey * 11 - 4, 3); fs(C.white, 0);
+  if (e.lid > 0) { ctx.fillStyle = '#6f5da8'; ctx.fillRect(-40, -40, 80, 40 - r + 2 * r * e.lid); line(-40, -r + 2 * r * e.lid, 40, -r + 2 * r * e.lid, 6); }
+  ctx.restore(); el(0, 0, r, r); fs(null, 6);
+  ctx.restore();
+}
+function doorPanels(A, open, stickers) {
+  plane(A, () => {
+    ctx.save(); ctx.beginPath(); ctx.rect(HU0, -HV, HU1 - HU0, HV); ctx.clip();
+    for (const s of [0, 1]) {
+      const x = s ? 220 + open * 156 : 60 - open * 156;
+      ctx.fillStyle = C.glass; ctx.fillRect(x, -HV, 160, HV);
+      ctx.fillStyle = 'rgba(255,255,255,.5)'; poly(x + 24, -HV, x + 66, -HV, x + 10, -HV + 190, x + 10, -HV + 50); ctx.fill();
+      poly(x + 150, -190, x + 150, -110, x + 96, -10, x + 70, -10); ctx.fill();
+      ctx.lineWidth = 26; ctx.strokeStyle = C.ink; ctx.strokeRect(x + 4, -HV + 4, 152, HV - 8);
+      ctx.lineWidth = 12; ctx.strokeStyle = C.metal; ctx.strokeRect(x + 4, -HV + 4, 152, HV - 8);
+      const L = stickers[s];
+      if (L) { const n = L.length, h = n * 43 + 22; const q = s ? 50 : 72; rr(x + q, -352, 60, h, 12); fs(s ? C.yellow : C.white, 6); vlabel(L, x + q + 30, -352 + 33, 40, C.ink); }
+    }
+    ctx.restore();
+  });
+}
+function doorWall(A, h, col, colD, open, e, extra) {
+  plane(A, () => {
+    ctx.beginPath(); ctx.rect(0, -h, U, h); ctx.rect(HU0, -HV, HU1 - HU0, HV); ctx.fillStyle = col; ctx.fill('evenodd');
+    ctx.save(); ctx.beginPath(); ctx.rect(0, -h, U, h); ctx.rect(HU0, -HV, HU1 - HU0, HV); ctx.clip('evenodd');
+    ctx.lineWidth = 3; ctx.strokeStyle = colD; ctx.stroke(BRICK_DOOR);
+    ctx.restore();
+    ctx.beginPath(); ctx.rect(HU0 - 7, -HV - 7, HU1 - HU0 + 14, HV + 7); fs(null, 26); fs(null, 12, C.metal);
+    ctx.beginPath(); ctx.rect(0, -h, U, h); fs(null, 9);
+    extra && extra(); sensor(220, -486, 1, e);
+  });
+}
+
+/* 固定不動的背景細節先算好 */
+const bricks = (x0, y0, w, h) => { const p = new Path2D(); for (let v = 0, i = 0; v < h; v += 40, i++) { p.moveTo(x0, y0 - v); p.lineTo(x0 + w, y0 - v); for (let u = (i % 2) * 32; u < w; u += 64) { p.moveTo(x0 + u, y0 - v); p.lineTo(x0 + u, y0 - v - 40); } } return p; };
+const BRICK_DOOR = bricks(0, 0, U, 900), BRICK_SIDE = bricks(1190, 810, 700, 630);
+const HALF = new Path2D(), PAVE = new Path2D(), CITY = new Path2D(), CITYW = new Path2D();
+for (let r = 0; r < 20; r++) for (let c = 0; c < 50; c++) { const y = 640 - r * 26, q = 11.5 * (1 - r / 22); const x = -200 + c * 30 + (r % 2) * 15; HALF.moveTo(x + q, y); HALF.arc(x, y, q, 0, TAU); }
+for (let x = -300; x < 2700; x += 150) { PAVE.moveTo(x, 866); PAVE.lineTo(x - 630, 650); }
+for (const y of [704, 758, 812]) { PAVE.moveTo(-400, y); PAVE.lineTo(2400, y); }
+[[-180, 150, 260], [-40, 120, 190], [80, 170, 330], [240, 110, 230], [345, 150, 290], [490, 130, 180], [610, 170, 370], [770, 120, 250]].forEach(([x, w, h], i) => {
+  CITY.rect(x, 640 - h, w, h);
+  for (let a = x + 22; a < x + w - 24; a += 34) for (let b = 640 - h + 24; b < 610; b += 40) if (rnd(a * 3 + b) > .3) CITYW.rect(a, b, 16, 20);
+});
+
+function cloud(x, y, s) { ctx.beginPath(); for (const [a, b, r] of [[-60, 6, 30], [-20, -14, 42], [30, -4, 36], [66, 10, 24]]) { ctx.moveTo(x + a * s + r * s, y + b * s); ctx.arc(x + a * s, y + b * s, r * s, 0, TAU); } ctx.rect(x - 62 * s, y + 6 * s, 130 * s, 28 * s); ctx.fillStyle = C.white; ctx.fill(); }
+
+function street(t, open, e) {
+  ctx.fillStyle = C.sky; ctx.fillRect(-600, -500, 3200, 1300);
+  ctx.fillStyle = C.sky2; ctx.fill(HALF);
+  cloud(200 + t * 5, 150, 1.15); cloud(610 + t * 3.4, 86, .8);
+  ctx.fillStyle = C.city; ctx.fill(CITY); ctx.fillStyle = C.city2; ctx.fill(CITYW);
+  /* 電線桿 */
+  ctx.beginPath(); ctx.moveTo(-300, 110); ctx.quadraticCurveTo(80, 230, 402, 172); ctx.quadraticCurveTo(640, 250, 900, 120);
+  ctx.moveTo(-300, 150); ctx.quadraticCurveTo(80, 270, 402, 200); ctx.quadraticCurveTo(640, 290, 900, 160); fs(null, 5);
+  rr(392, 130, 20, 530, 4); fs(C.metalD, 7); rr(352, 166, 100, 14, 5); fs(C.metalD, 7); rr(416, 214, 34, 56, 9); fs(C.metalD, 7);
+  /* 矮樹叢 */
+  ctx.beginPath(); ctx.moveTo(-600, 660); for (let i = 0; i < 24; i++) ctx.arc(-560 + i * 74, 626, 42, Math.PI, 0); ctx.lineTo(1300, 660); ctx.closePath(); fs(C.hedge, 8);
+  for (let i = 0; i < 24; i++) { ctx.beginPath(); ctx.arc(-560 + i * 74, 630, 20, Math.PI * 1.15, Math.PI * 1.6); fs(null, 6, C.hedge2); }
+  /* 人行道 */
+  ctx.fillStyle = C.walk; ctx.fillRect(-600, 650, 3200, 216); ctx.lineWidth = 4; ctx.strokeStyle = C.walkLine; ctx.stroke(PAVE);
+  line(-600, 650, 2600, 650, 8); ctx.fillStyle = C.curb; ctx.fillRect(-600, 866, 3200, 26); line(-600, 866, 2600, 866, 7);
+  ctx.fillStyle = C.road; ctx.fillRect(-600, 892, 3200, 500); line(-600, 892, 2600, 892, 7);
+  /* 店內（從門洞看進去） */
+  ctx.save(); ctx.beginPath(); holePath(DOOR); ctx.clip();
+  ctx.fillStyle = C.warm; ctx.fillRect(860, 200, 320, 640); ctx.fillStyle = '#f6c65c'; ctx.fillRect(860, 672, 320, 200); line(860, 672, 1180, 672, 6);
+  for (let r = 0; r < 4; r++) { for (let i = 0; i < 11; i++) { const hh = 26 + rnd(i + r * 11) * 26; rr(900 + i * 25, 392 + r * 78 - hh, 20, hh, 4); fs(['#ff8a77', '#7fd6c6', '#8d7bea', '#ffb23e', '#f7f4ff'][Math.floor(rnd(i * 5 + r) * 5)], 4); } rr(884, 392 + r * 78, 300, 12, 3); fs('#c98a4b', 5); }
+  if (open > 0) { ctx.globalAlpha = .35 * open; ctx.fillStyle = '#fffbe0'; ctx.fillRect(860, 200, 320, 640); }
+  ctx.restore();
+  doorPanels(DOOR, open, ['自動門', '靠近就開']);
+  /* 門開時灑出來的光 */
+  if (open > 0) { ctx.save(); ctx.globalAlpha = .7 * cl(open); ctx.fillStyle = '#fff2a8'; poly(888, 706, 1142, 794, 900, 866, 470, 756); ctx.fill(); ctx.restore(); }
+  /* 側牆 */
+  ctx.fillStyle = C.wall; ctx.fillRect(1190, 180, 1000, 630);
+  ctx.save(); ctx.beginPath(); ctx.rect(1190, 180, 700, 630); ctx.clip();
+  ctx.lineWidth = 3; ctx.strokeStyle = C.wallD; ctx.stroke(BRICK_SIDE);
+  ctx.fillStyle = 'rgba(36,26,69,.13)'; ctx.fillRect(1190, 290, 800, 520); ctx.restore();
+  line(1190, 810, 2200, 810, 9); line(1190, 180, 1190, 810, 9);
+  /* 咖啡海報（埋梗） */
+  ctx.save(); ctx.translate(1368, 520); ctx.rotate(.02); rr(-98, -150, 196, 290, 10); fs(C.white, 8); ctx.fillStyle = C.warm2; ctx.fillRect(-84, -136, 168, 184);
+  cup(-4, -24, -.08, 2.1); for (const q of [-22, 4, 28]) { ctx.beginPath(); ctx.moveTo(q - 6, -82); ctx.bezierCurveTo(q - 20, -98, q + 10, -104, q - 4, -122); fs(null, 7); }
+  label('現煮咖啡', 0, 76, 42); label('坐著慢慢喝', 0, 116, 26, '#8a5a34'); ctx.restore();
+  /* 店門牆＋招牌 */
+  doorWall(DOOR, 600, C.wall, C.wallD, open, e, () => {
+    ctx.beginPath(); ctx.rect(-14, -648, U + 14, 118); fs(C.band, 9); label('二十四小時', 214, -587, 62, C.white);
+  });
+  ctx.beginPath(); ctx.rect(1190, 162, 1000, 118); fs(C.bandD, 9); label('有開商店', 1392, 222, 82, C.yellow);
+  ctx.beginPath(); ctx.moveTo(1190, 280); for (let i = 0; i < 12; i++) ctx.arc(1217 + i * 54, 280, 27, Math.PI, 0, true); ctx.closePath(); fs(C.yellow, 7);
+  /* 盆栽 */
+  ctx.save(); ctx.translate(1258, 838); for (const g of [-.75, -.3, .15, .6]) { ctx.save(); ctx.rotate(g); ctx.beginPath(); ctx.moveTo(0, -36); ctx.quadraticCurveTo(-24, -92, 0, -138); ctx.quadraticCurveTo(24, -92, 0, -36); fs(C.hedge, 7); ctx.restore(); }
+  poly(-36, -52, 36, -52, 27, 0, -27, 0); fs('#f7f4ff', 7); ctx.restore();
+}
+
+/* 第二道門的房間（剖面圖） */
+const D1 = { x: -60, y: 690 }, D2 = { x: 760, y: 690 };
+function room(t, open1, e2) {
+  ctx.fillStyle = '#cbbcf0'; ctx.fillRect(-600, -300, 1400, 990); ctx.fillStyle = '#ffd98a'; ctx.fillRect(760, -300, 1500, 990);
+  for (let x = -560; x < 760; x += 90) { ctx.fillStyle = '#c0afe9'; ctx.fillRect(x, -300, 45, 990); }
+  /* 咖啡區 */
+  ctx.fillStyle = '#ffcf6f'; for (let i = 0; i < 9; i++) for (let k = 0; k < 7; k++) { el(1130 + i * 90 + (k % 2) * 45, 60 + k * 90, 13); ctx.fill(); }
+  ctx.fillStyle = '#efe6fa'; ctx.fillRect(-600, 690, 1760, 500); ctx.fillStyle = '#e59a56'; poly(760, 690, 2300, 690, 2300, 1200, 1130, 1200, 1130, 810, 1110, 810); ctx.fill();
+  ctx.save(); poly(760, 690, 2300, 690, 2300, 1200, 1130, 1200, 1130, 810, 1110, 810); ctx.clip(); for (const y of [735, 790, 850]) line(700, y, 2300, y, 4, '#cf8443'); ctx.restore();
+  ctx.save(); poly(-600, 690, 760, 690, 1110, 810, 1130, 810, 1130, 1200, -600, 1200); ctx.clip(); ctx.lineWidth = 4; ctx.strokeStyle = '#d6c8ec'; ctx.stroke(PAVE); ctx.restore();
+  line(-600, 690, 2300, 690, 8);
+  /* 前廳小物：歡迎海報、傘桶 */
+  rr(430, 300, 200, 220, 10); fs(C.white, 8); ctx.fillStyle = C.tie; ctx.fillRect(444, 314, 172, 192); label('歡迎', 530, 372, 72, C.white); label('光臨', 530, 452, 72, C.white);
+  ctx.save(); ctx.translate(352, 700); line(-14, -40, -30, -128, 9); line(10, -40, 26, -140, 9); ctx.beginPath(); ctx.arc(36, -140, 10, Math.PI, 0); fs(null, 8); poly(-36, -78, 36, -78, 29, 0, -29, 0); fs(C.hedge, 7); ctx.restore();
+  /* 腳踏墊 */
+  poly(600, 722, 790, 722, 900, 780, 710, 780); fs(C.hedge, 7);
+  /* 櫃子 */
+  rr(1186, 238, 330, 14, 3); fs('#a8602f', 7); for (let i = 0; i < 6; i++) { const h = 40 + rnd(i) * 22; rr(1204 + i * 50, 236 - h, 34, h, 6); fs(['#7fd6c6', '#8d7bea', '#fff', '#ff8a77', '#7fd6c6', '#fff'][i], 6); }
+}
+function cafe(t, sip, pig) {
+  /* 吊燈＋光 */
+  ctx.save(); ctx.globalAlpha = .34; ctx.fillStyle = '#fffbd6'; poly(1388, 196, 1452, 196, 1610, 812, 1210, 812); ctx.fill(); ctx.restore();
+  line(1420, -100, 1420, 150, 7); ctx.beginPath(); ctx.moveTo(1362, 200); ctx.quadraticCurveTo(1366, 144, 1420, 142); ctx.quadraticCurveTo(1474, 144, 1478, 200); ctx.closePath(); fs(C.tie, 8);
+  ctx.save(); ctx.globalAlpha = .2; el(1420, 806, 100, 15); ctx.fillStyle = C.ink; ctx.fill(); el(1262, 806, 80, 12); ctx.fill(); ctx.restore();
+  /* 高腳椅 */
+  line(1420, 600, 1420, 796, 24); line(1420, 600, 1420, 796, 11, C.metal); ctx.beginPath(); ctx.ellipse(1420, 802, 58, 12, 0, Math.PI, 0); ctx.closePath(); fs(C.metal, 7); el(1420, 712, 34, 8); fs(null, 7);
+  rr(1362, 584, 116, 26, 13); fs(C.band, 8);
+  pigeonSit(1424, 590, 1.3, sip, pig, t);
+  /* 小圓桌 */
+  line(1250, 640, 1250, 796, 26); line(1250, 640, 1250, 796, 13, C.metal); ctx.beginPath(); ctx.ellipse(1250, 802, 52, 12, 0, Math.PI, 0); ctx.closePath(); fs(C.metal, 7); el(1250, 640, 84, 17); fs(C.white, 8);
+  ctx.save(); ctx.translate(1236, 628); el(0, 4, 34, 7); fs(C.metalD, 6); ctx.beginPath(); ctx.moveTo(-26, 0); ctx.quadraticCurveTo(-18, -28, 4, -26); ctx.quadraticCurveTo(28, -22, 26, 0); ctx.quadraticCurveTo(0, -12, -26, 0); ctx.closePath(); fs('#e99a45', 6); line(-6, -24, -10, -8, 4); line(10, -23, 8, -8, 4); ctx.restore();
+}
+
+/* =====================================================================
+   表演：時間表
+   ===================================================================== */
+/* 常用姿勢 */
+const stand = P({}), wait = P({ m: 'smile', px: .8 });
+const run = P({ lean: .42, na: .5, nl: 62, hip: 104, m: 'grit', px: .9, ba: .3, tie: 1.5, lx: -92, ly: 16, lb: 14, bagA: 1.35, rx: 70, ry: 14, rb: -24, tuft: 1, sweat: 1, y: 8 });
+const crouch = P({ hip: 66, sy: .78, sx: 1.22, lk: 26, rk: 26, lean: .22, lx: -56, ly: 50, bagA: .7, rx: -78, ry: 32, rb: 8, m: 'grit', px: .5, py: -.9, ba: .35, tuft: -.4 });
+const splat = P({ hip: 86, sy: .17, sx: 1.95, lx: 74, ly: 62, bagA: -.9, rx: -74, ry: 66, hand: 'open', f: .1, e: 'x', m: 'wavy', flx: -46, frx: 44 });
+const bird = P({ hip: 98, hx: -40, lean: 1.02, tl: 100, na: .02, nl: 104, nb: -9, hr: .04, lk: 12, rk: 12, lx: -118, ly: 38, lb: -4, bagA: 1.86, rx: -46, ry: 20, rb: -34, f: .72, px: .9, m: 'beak', by: 4, tie: .1, tuft: -.9 });
+const swag = P({ lean: -.2, na: -.02, hr: -.2, e: 'closed', m: 'smirk', by: 9, hx: 8, lx: 26, ly: 92, rx: -46, ry: 72, rb: -20, tuft: -.3 });
+
+/* 跳舞：每拍一個定格 */
+const B0 = 14.2, BT = .39;
+const D = [
+  P({ lean: -.2, hx: -18, rx: -80, ry: -90, rb: 6, hand: 'point', lx: 44, ly: 44, lb: 20, flx: -58, frx: 52, rk: 16, f: .3, e: 'happy', m: 'grin', hr: -.12 }),
+  P({ lean: .2, hx: 20, rx: -86, ry: 60, rb: -6, hand: 'point', lx: 52, ly: 40, lb: 20, flx: -58, frx: 52, lk: -16, f: -.35, e: 'happy', m: 'grin', hr: .14 }),
+  P({ hip: 78, lean: 0, rx: -78, ry: -76, rb: 20, hand: 'open', lx: 80, ly: -70, lb: -20, bagA: 3.0, flx: -92, frx: 88, lk: -12, rk: 16, f: 0, e: 'open', px: 0, ps: .8, es: 1.15, m: 'open' }),
+  P({ hip: 108, lean: -.36, hx: -10, rx: -92, ry: 6, rb: 6, hand: 'open', lx: 66, ly: -82, lb: -8, bagA: 2.7, flx: -14, frx: 118, fry: 132, fra: -1.1, rk: 6, f: .5, e: 'happy', m: 'open', hr: -.2 }),
+  P({ hip: 34, lean: 0, rx: -70, ry: -82, rb: 10, hand: 'open', lx: 72, ly: -84, lb: -10, bagA: 3.1, flx: -138, frx: 138, lk: 0, rk: 0, f: .1, e: 'x', m: 'grit' }),
+  P({ lean: .16, hx: 16, y: 26, rx: 92, ry: 2, rb: -22, hand: 'open', lx: 86, ly: 22, lb: -24, bagA: -.4, flx: -44, fly: 34, frx: 26, lk: -20, rk: 14, f: .5, e: 'happy', m: 'grin' }),
+  P({ lean: -.3, hx: 10, hip: 112, rx: -66, ry: -102, rb: 5, hand: 'point', lx: 56, ly: 38, lb: 20, flx: -30, frx: 46, fry: 58, fra: -.2, rk: 34, f: .35, px: .3, py: -.4, m: 'grin', hr: -.1, sweat: 1 })
+];
+const danceEnd = D[6];
+
+const MK = [
+  [0, run, 0],
+  [3.16, P({ lean: -.5, hx: -34, hip: 88, na: -.1, flx: 34, frx: 62, fla: -.4, fra: -.4, lk: 10, rk: 10, lx: 92, ly: 6, lb: -10, bagA: -1.2, rx: 64, ry: -4, hand: 'open', es: 1.2, ps: .7, m: 'grit', tie: -.9, tuft: -1.2, px: .9, sweat: 1 }), .09],
+  [3.6, wait, .2, E.back],
+  [4.42, P({ rx: 58, ry: -14, rb: -34, watch: 1, f: .35, px: .4, py: .7, m: 'flat', by: -4 }), .13, E.back],
+  [4.78, P({ rx: 58, ry: -14, rb: -34, watch: 1, f: .35, px: .4, py: .7, m: 'o', es: 1.35, ps: .5, by: 12, tuft: .8 }), .08, E.back],
+  [5.1, P({ rx: -62, ry: -84, rb: 10, hand: 'open', m: 'smile', px: .9, py: -.3, by: 4 }), .14, E.back],
+  [5.86, P({ rx: -62, ry: -84, rb: 6, hand: 'open', m: 'open', px: .7, py: -.6, by: 10, es: 1.15, lx: 70, ly: -60, bagA: -2.4, lean: -.06 }), .1],
+  [6.84, P({ rx: -62, ry: -92, rb: 8, hand: 'open', m: 'grin', px: .75, py: -.8, by: 10, es: 1.15, lx: 78, ly: -78, lb: -10, bagA: 2.6, sweat: 1 }), .06],
+  [7.34, P({ m: 'flat', px: .7, py: -.7, lid: .3, rx: -26, ry: 96 }), .12],
+  [7.56, crouch, .18, E.back],
+  [7.96, P({ y: 196, sy: 1.42, sx: .74, rx: -52, ry: -104, hand: 'open', lx: 20, ly: 96, m: 'open', flx: -12, frx: 10, fa: .9, px: .8, py: -.5, es: 1.1 }), .14, E.out],
+  [8.12, P({ y: 176, f: .72, rx: 100, ry: -22, rb: -14, hand: 'open', m: 'grin', px: .95, py: -.1, es: 1.25, by: 8, flx: -26, frx: 16, fa: .5, tie: .5, tuft: -1 }), .12, E.back],
+  [8.76, P({ y: 176, f: .02, rx: 30, ry: 60, rb: 20, hand: 'fist', m: 'flat', px: 0, es: 1.1, lid: .42, by: -6, flx: -26, frx: 16, fa: .5, tie: .1, tuft: 0 }), .06],
+  [9.06, P({ y: 0, sy: 1.3, sx: .8, rx: -72, ry: -92, hand: 'open', lx: 76, ly: -84, bagA: 2.8, f: .02, m: 'o', px: 0, es: 1.35, ps: .5, tie: 3, tuft: -1.4 }), .1, E.in2],
+  [9.16, splat, .04],
+  [9.68, P({ sy: 1.18, sx: .9, f: .4, m: 'flat', px: .5, lid: .3 }), .1, E.out],
+  [9.8, P({ f: .7, m: 'grit', ba: .5, by: -7, px: 1, lean: .12, na: .25, lid: .18, hx: -4 }), .12, E.back],
+  [11.5, P({ ...run, lean: .95, na: .95, rx: 84, ry: -8, lx: -84, ly: -10, bagA: 1.7, hip: 92, ba: .6, m: 'open', y: 10 }), .02],
+  [14.1, D[0], .01],
+  ...[1, 2, 3, 4, 5, 6].map(i => [B0 + i * BT, D[i], .1, E.back]),
+  [23.86, P({ ...danceEnd, lean: 0, hip: 118, rx: -26, ry: 96, rb: 4, hand: 'fist', lx: 40, ly: 92, lb: -4, hr: 0, fry: 0, frx: 22, fra: 0, rk: 3, m: 'flat', f: .6, px: .9, py: .2, sweat: 0 }), .3, E.out],
+  [24.3, P({ rx: -26, ry: 98, lx: 40, ly: 92, hx: -4, lean: .06, m: 'jaw', jaw: 92, es: 1.38, ps: .42, px: .7, by: 16, tuft: 1.2, f: .6, y: 0 }), .08, E.back],
+  [25.96, P({ rx: 46, ry: -22, rb: -42, hand: 'fist', f: .3, px: .2, py: -.9, m: 'flat', hr: .1, by: 4, hx: -8, lean: -.04 }), .2, E.back],
+  [26.96, P({ y: 14, rx: -60, ry: -98, rb: 8, hand: 'point', f: .35, px: .4, py: -.3, m: 'open', es: 1.3, by: 14, tuft: -1.3, lean: -.04 }), .1, E.back],
+  [27.4, P({ rx: -20, ry: 90, f: -.75, px: -1, m: 'flat', lid: .25, by: -4, lean: -.05, hip: 112 }), .08],
+  [27.76, P({ rx: -20, ry: 90, f: .85, px: 1, m: 'flat', lid: .25, by: -4, lean: .05, hip: 112 }), .08],
+  [28.1, P({ sy: 1.16, sx: .9, f: .6, e: 'closed', m: 'flat', rx: -14, ry: 98, by: 6 }), .1],
+  [28.26, bird, .16, E.back],
+  [32.14, P({ ...bird, es: 1.45, ps: .5, by: 18, na: -.1, nl: 116, tuft: -1.6 }), .08, E.back],
+  [32.6, P({ sy: 1.14, sx: .92, y: 18, e: 'happy', m: 'open', rx: -66, ry: -92, lx: 80, ly: -76, lb: -8, bagA: 2.6, f: .3, by: 10 }), .12, E.back],
+  [32.92, P({ ...swag, rx: 28, ry: 16, rb: -36, f: .35 }), .14, E.back],
+  [33.4, swag, .16]
+];
+/* 第二場（門內） */
+const strut2 = P({ ...swag });
+const MK2 = [
+  [34, strut2, 0],
+  [36.02, P({ ...swag, lean: .14, na: .22, hsx: .66, hsy: 1.14, hr: 0, f: .8, m: 'wavy', e: 'x', by: 4, tie: -.5, tuft: 1.6 }), .035],
+  [36.2, P({ ...swag, lean: -.08, na: -.12, hr: -.03, f: .7, m: 'flat', e: 'closed', by: 2, rx: -26, ry: 92, hx: 0 }), .16, E.back],
+  [36.62, P({ f: .7, m: 'flat', px: .9, py: -.7, es: 1.18, ps: .8, by: 9 }), .07, E.back],
+  [37.3, P({ f: .7, m: 'flat', px: 1, py: .1, es: 1.18, ps: .62, by: 9 }), .12],
+  [38.9, P({ f: .7, m: 'wavy', px: 1, py: .1, es: 1.12, ps: .55, lid: .12, by: 4, hx: -4, lean: .09, na: .2, rx: -20, ry: 97, sweat: .9 }), .3]
+];
+
+/* 走路位置 */
+const manX = t => tr([[2, -170], [3.16, 770, E.lin], [3.6, 822, E.out], [7.94, 822], [8.1, 868, E.out], [9.04, 868], [9.16, 846], [10.2, 846]], t);
+function manAt(t) {
+  const p = pose(MK, t); p.gy = 750; p.x = manX(t);
+  if (t < 3.16) { /* 跑步風火輪 */
+    const a = t * 34; p.flx = -Math.cos(a) * 80; p.fly = 30 + Math.sin(a) * 40; p.frx = Math.cos(a) * 80; p.fry = 30 - Math.sin(a) * 40; p.fla = -Math.sin(a) * .7; p.fra = Math.sin(a) * .7;
+    p.ghost = a; p.y += Math.abs(Math.sin(a)) * 12; p.bagA += Math.sin(a) * .2; p.tie += Math.sin(t * 40) * .18;
+  }
+  if (t > 5.2 && t < 5.86) { const q = Math.sin((t - 5.2) * 28); p.rx += q * 20; p.tuft = q * .3; }
+  if (t > 5.9 && t < 6.84) {
+    const a = (t - 5.9) * 27; p.rx = Math.cos(a) * 92; p.ry = Math.sin(a) * 92; p.rb = 0; p.wheel = a;
+    p.lx = Math.cos(-a) * 84; p.ly = Math.sin(-a) * 84; p.bagA = -a - 1.57; p.hx = Math.sin(a) * 9; p.tuft = Math.sin(a); p.y = Math.abs(Math.sin(a / 2)) * 10; p.tie = Math.sin(a) * .6;
+  }
+  if (t > 6.9 && t < 7.34) p.sweat = 1;
+  if (t > 7.74 && t < 7.96) { p.x += Math.sin(t * 120) * 3; p.sy -= sg(t, 7.74, 7.96) * .1; }
+  if (t > 8.2 && t < 8.76) { p.flx += Math.sin(t * 20) * 20; p.frx -= Math.sin(t * 20) * 20; p.ry += Math.sin(t * 34) * 14; p.y += Math.sin(t * 20) * 4; }
+  if (t > 10.2 && t < 11.5) { /* 倒退嚕：眼睛一直盯著門 */
+    const w = peck(t, 10.2, .2, 5, 846, 60); p.x = w.x; const k = .42;
+    p.flx = -8 + w.ax * k; p.fly = w.ay * 30; p.frx = 8 + w.bx * k; p.fry = w.by * 30; p.y = Math.sin(Math.PI * w.m) * 8;
+  }
+  if (t >= 11.5 && t < 12) {
+    p.x = mix(-60, 990, sg(t, 11.76, 12)); const a = t * 48; p.flx = -Math.cos(a) * 88; p.fly = 34 + Math.sin(a) * 42; p.frx = Math.cos(a) * 88; p.fry = 34 - Math.sin(a) * 42; p.ghost = a; p.sx = 1.2;
+  }
+  if (t >= 14.1) p.x = 690;
+  if (t >= 14.1 && t < B0 + 6 * BT) { /* 拍點上的下沉 */
+    const u = ((t - B0) / BT) % 1; if (u >= 0) { const q = Math.sin(Math.PI * cl(u / .5)); p.sy *= 1 - q * .07; p.sx *= 1 + q * .05; } p.tie = Math.sin(t * 16) * .4;
+  }
+  if (t > 17.3 && t < 23.86) { /* 維持姿勢，只有眼睛跟著鴿子 */
+    const g = pigeonAt(t); const k = sg(t, 18.9, 19.3);
+    if (g) { p.px = mix(.3, cl((g.x - 690) / 170, -1, 1), k); p.py = mix(-.4, .85, k); p.f = mix(.35, mix(-.25, .7, cl((g.x - 480) / 420)), k); }
+    else { p.px = .95; p.py = .3; p.f = .7; }
+    if (k > 0) { p.m = t > 21.66 ? 'o' : 'flat'; if (t > 21.66) { p.es = 1.25; p.by = 12; p.ps = .6; } }
+    p.fry += Math.sin(t * 9) * 1.5; /* 單腳站久了微抖 */
+  }
+  if (t > 24.4 && t < 25.96) { const u = t - 24.3; p.jaw += Math.exp(-u * 7) * Math.sin(u * 40) * 26; }
+  if (t > 25.3 && t < 25.9) { const k = Math.floor((t - 25.3) * 20) % 4; p.lid2 = k === 1 || k === 2 ? .5 : 0; }
+  if (t > 28.26 && t < 34.6) {
+    const w = peck(t, 28.62, .53, 5, 690, 862);
+    if (t < 33.36) p.x = w.x;
+    if (w.on) {
+      const h = w.hb; p.na += h * .62; p.nl += h * 26; p.hr += h * .05; p.flx = -10 + w.ax * 1.7; p.fly = w.ay * 46; p.frx = 14 + w.bx * 1.7; p.fry = w.by * 46;
+      p.fla = w.ay * .5; p.fra = w.by * .5; p.y = Math.sin(Math.PI * w.m) * 5; p.bagA += Math.sin(Math.PI * w.m) * .16; p.rb -= Math.sin(Math.PI * w.m) * 10;
+    }
+  }
+  if (t > 33.36) strut(p, t, 33.36, .3, 4.2, 862, 1262);
+  for (const b of [4.08, 10.05, 27.2, 31.62]) if (p.e === 'open' && t > b && t < b + .09) p.lid = 1;
+  return p;
+}
+function strut(p, t, a, step, n, x0, x1) { /* 三七步大搖大擺 */
+  const q = cl((t - a) / (step * n)) * n; if (q <= 0 || q >= n) { p.x = q <= 0 ? x0 : x1; return p; }
+  const g = q * Math.PI; p.x = mix(x0, x1, q / n);
+  p.flx = -Math.cos(g) * 52; p.fly = Math.max(0, Math.sin(g)) * 40; p.frx = Math.cos(g) * 52; p.fry = Math.max(0, -Math.sin(g)) * 40;
+  p.fla = p.fly / 40 * -.5; p.fra = p.fry / 40 * -.5; p.y = Math.abs(Math.sin(g)) * 12; p.hx += Math.sin(g) * 6; p.rx = -30 + Math.cos(g) * 52; p.ry = 74; p.rb = -10; p.lx = 34 - Math.cos(g) * 30; p.bagA = -Math.cos(g) * .35; p.hr += Math.sin(g * 2) * .04; p.tie = Math.sin(g) * .12;
+  return p;
+}
+function man2At(t) {
+  const p = pose(MK2, t); p.gy = 750;
+  if (t < 36.02) { strut(p, t, 34.6, .29, 4.9, 168, 850); } else p.x = tr([[36.02, 850], [36.06, 862, E.out], [36.22, 826, E.out], [36.5, 820]], t);
+  if (t > 36.4 && t < 36.62) p.e = 'closed';
+  for (const b of [37.0, 38.0]) if (p.e === 'open' && t > b && t < b + .09) p.lid = 1;
+  return p;
+}
+function pigeonAt(t) {
+  if (t < 18 || t > 23.4) return null;
+  if (t < 21.9) {
+    const w = peck(t, 18, .25, 12, 120, 872);
+    return { ...w, gy: mix(806, 772, sg(w.x, 720, 872)), px: .4, lid: .3, up: 0, bob: w.on ? -Math.sin(Math.PI * w.m) * 3 : 0, tilt: t > 21.24 && t < 21.62 ? -.22 : 0, py: t > 21.24 ? -.6 : 0 };
+  }
+  const w = peck(t, 21.96, .16, 7, 872, 1345);
+  return { ...w, gy: mix(772, 752, sg(w.x, 872, 1000)), px: .4, lid: .3, bob: w.on ? -Math.sin(Math.PI * w.m) * 3 : 0 };
+}
+const doorOpen = t => t < 23.04 ? tr([[21.66, 0], [21.88, 1, E.back]], t) : t < 30 ? tr([[23.06, 1], [23.26, 0, E.in]], t) : tr([[32.06, 0], [32.28, 1, E.back]], t);
+/* 感應器的眼神 */
+function sensorAt(t) {
+  const e = { px: 0, py: 0, lid: .5, ps: 1, on: 0, big: 1 };
+  e.px = tr([[3.4, .2], [3.6, -.8], [4.6, -.8], [4.75, .7], [7.3, .9], [8.12, -.95], [8.36, -.95], [8.66, .95], [9.3, .95], [9.6, -.6], [11.9, -.6], [14.1, 0], [19.2, 0], [19.4, -.9], [21.2, -.9], [21.4, -.3], [23.3, .2], [24, .6], [28.4, .6], [31.42, .6], [31.6, -.8], [32.3, -.7], [33.4, -.2]], t);
+  e.py = tr([[3.4, .3], [3.6, .7], [4.6, .7], [4.75, -.2], [7.3, .1], [8.12, .2], [8.36, .2], [8.52, -.9], [8.66, -.3], [9.3, .3], [9.6, .7], [14.1, .4], [19.2, .4], [19.4, .8], [23.3, .3], [31.42, .2], [31.6, .8]], t);
+  e.lid = tr([[3.4, .5], [3.6, .3], [4.6, .3], [4.75, .55], [7.9, .55], [8.12, .25], [8.4, .25], [8.6, .5], [14, .5], [14.4, 1], [19.05, 1], [19.2, .35], [21.6, .3], [21.66, 0, E.lin], [23.1, 0], [23.3, .5], [31.42, .5], [31.56, .3], [31.76, .66], [32.03, .66], [32.08, 0]], t);
+  if ((t > 21.66 && t < 23.06) || t > 32.06) { e.on = 1; e.big = 1 + .28 * E.el(sg(t, t > 30 ? 32.06 : 21.66, (t > 30 ? 32.06 : 21.66) + .5)); e.ps = 1.35; }
+  return e;
+}
+
+/* ---------- 攝影機：[時間, x, y, 縮放, 緩動] ---------- */
+const CAM = [
+  [0, 800, 450, 1], [2.9, 800, 450, 1], [3.7, 880, 496, 1.24, E.io], [5.1, 880, 496, 1.24], [6.84, 885, 486, 1.31], [7.9, 885, 486, 1.31],
+  [8.12, 965, 322, 2.05, E.out], [9.04, 975, 318, 2.12], [9.16, 875, 520, 1.36, E.in2], [9.7, 875, 520, 1.36], [10.3, 860, 496, 1.24], [12, 860, 496, 1.24],
+  [14.1, 760, 494, 1.26, E.step], [17.3, 780, 494, 1.24], [18, 780, 494, 1.24], [21.2, 800, 494, 1.25], [21.66, 812, 494, 1.27], [23.3, 812, 494, 1.27], [24.9, 780, 480, 1.36],
+  [25, 712, 486, 2.7, E.step], [25.9, 712, 490, 3.0, E.lin], [25.94, 660, 446, 1.55, E.step], [27.9, 660, 446, 1.55], [28.26, 790, 500, 1.3, E.io], [31.3, 830, 500, 1.34], [32.04, 850, 500, 1.46, E.lin],
+  [32.1, 830, 492, 1.24, E.out], [34.6, 850, 492, 1.24]
+];
+const CAM2 = [[34.6, 300, 520, 1.75], [36, 640, 520, 1.75, E.lin], [36.72, 640, 520, 1.75], [37.36, 985, 470, 1.18, E.io], [40, 985, 470, 1.2]];
+const SHAKE = [[3.18, 8, .3], [9.16, 34, .5], [21.66, 14, .35], [32.06, 18, .4], [36.02, 20, .35], [24.3, 10, .3]];
+function camera(keys, t) {
+  const pick = i => keys.map(k => [k[0], k[i], k[4]]);
+  const x = tr(pick(1), t), y = tr(pick(2), t), z = tr(pick(3), t); let sx = 0, sy = 0;
+  for (const [a, m, d] of SHAKE) if (t > a && t < a + d) { const q = (1 - (t - a) / d) ** 2 * m; sx += Math.sin(t * 97) * q; sy += Math.cos(t * 83) * q; }
+  ctx.translate(W / 2 + sx, H / 2 + sy); ctx.scale(z, z); ctx.translate(-x, -y);
+}
+
+/* =====================================================================
+   特別鏡頭
+   ===================================================================== */
+/* 片頭：整個畫面就是一道自動門 */
+function title(t) {
+  const o = E.io(sg(t, 1.5, 2.0)); if (o >= 1) return;
+  for (const s of [0, 1]) {
+    ctx.save(); ctx.translate((s ? 1 : -1) * o * 860, 0); const x = s * 800;
+    ctx.fillStyle = s ? '#79cfdc' : '#8fdbe4'; ctx.fillRect(x, 0, 800, 900);
+    ctx.save(); ctx.beginPath(); ctx.rect(x, 0, 800, 900); ctx.clip(); ctx.fillStyle = 'rgba(255,255,255,.34)';
+    poly(x + 180, 0, x + 380, 0, x - 60, 760, x - 260, 760); ctx.fill(); poly(x + 430, 0, x + 490, 0, x + 50, 760, x - 10, 760); ctx.fill(); poly(x + 860, 330, x + 860, 640, x + 700, 900, x + 520, 900); ctx.fill(); ctx.restore();
+    ctx.beginPath(); ctx.rect(x + 16, 16, 768, 868); fs(null, 50); fs(null, 28, C.metal);
+    if (s) word('不理我', x + 402, 476, 210, t, .62, 9, { col: C.white, st: .11, tilt: .5, wob: .07, sp: .98 });
+    else word('自動門', x + 398, 476, 210, t, .06, 9, { col: C.yellow, st: .07, tilt: .06, wob: 0, sp: .98 });
+    ctx.restore();
+  }
+  ctx.save(); ctx.translate(0, -o * 320);
+  sensor(800, 176, 2.1, { px: tr([[.1, 0], [.25, -.9], [.72, -.9], [.9, .9]], t), py: tr([[.1, .5], [.72, .5], [.9, -.5]], t), lid: tr([[0, 1], [.2, .15], [.72, .15], [.92, .55]], t), on: 0 });
+  ctx.restore();
+}
+/* 撞上玻璃：從店裡面看出去 */
+function glassFace(t) {
+  const u = t - 12, slide = tr([[12.82, 0], [13.02, 46, E.out], [13.14, 60], [13.36, 210, E.out], [13.46, 226], [13.86, 960, E.in2]], t);
+  const hit = Math.exp(-u * 9) * Math.sin(u * 46), str = cl(slide / 300);
+  ctx.fillStyle = C.sky; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.scale(1.5, 1.5); ctx.translate(80, -80); ctx.fillStyle = C.sky2; ctx.fill(HALF); ctx.fillStyle = C.city; ctx.fill(CITY); ctx.fillStyle = C.city2; ctx.fill(CITYW); ctx.restore();
+  ctx.fillStyle = C.hedge; ctx.fillRect(0, 790, W, 200); line(0, 790, W, 790, 10);
+  if (u < .5) focus(830, 440, 470, C.white, Math.floor(t * 14), .85);
+  /* 玻璃上的痕跡 */
+  if (slide > 4) {
+    ctx.save(); ctx.lineCap = 'round';
+    for (const [x, y, w, c, a] of [[420, 430, 60, '#fff', .34], [480, 380, 28, '#fff', .3], [1226, 460, 60, '#fff', .34], [1170, 420, 26, '#fff', .3], [830, 440, 150, '#fff', .3], [690, 470, 40, '#fff', .28], [972, 470, 44, '#fff', .28], [832, 620, 180, '#ff8d8d', .32]]) {
+      ctx.globalAlpha = a; ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + slide); ctx.stroke();
+    } ctx.restore();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.2)'; poly(150, 0, 330, 0, 0, 560, 0, 250); ctx.fill();
+  word('啪！', 262, 214, 216, t, 12, 12.84, { col: C.white, burst: C.tie, br: 1.05, bw: 1.3, rot: -.12, st: .02, sp: .9 });
+  ctx.save(); ctx.translate(830 + hit * 16, 462 + slide); ctx.scale(.93, .93);
+  /* 襯衫 */
+  ctx.beginPath(); ctx.moveTo(-390, 520); ctx.quadraticCurveTo(-330, 270, -90, 270); ctx.lineTo(110, 270); ctx.quadraticCurveTo(340, 270, 400, 520); ctx.closePath(); fs(C.shirt, 13);
+  /* 手掌貼平 */
+  for (const s of [-1, 1]) {
+    ctx.save(); ctx.translate(s * 424, s > 0 ? 50 : 10); ctx.rotate(s * .22); ctx.scale(1 + hit * .1, 1 + hit * .1);
+    hose(0, 40, -s * 60, 330, 0, 96, C.shirt, 13);
+    for (let k = 0; k < 2; k++) {
+      for (let i = 0; i < 5; i++) { const g = -Math.PI / 2 + (i - 1.6) * .42 * -s + (i === 4 ? -s * .55 : 0), l = i === 4 ? 104 : 128 - Math.abs(i - 1.5) * 10; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(g) * l, Math.sin(g) * l); fs(null, k ? 46 : 72, k ? C.skin : C.ink); }
+      el(0, 0, k ? 72 : 85, k ? 78 : 91); ctx.fillStyle = k ? C.skin : C.ink; ctx.fill();
+    }
+    ctx.fillStyle = '#ffe9d4'; el(0, 8, 50, 52); ctx.fill();
+    for (let i = 0; i < 5; i++) { const g = -Math.PI / 2 + (i - 1.6) * .42 * -s + (i === 4 ? -s * .55 : 0), l = i === 4 ? 100 : 122 - Math.abs(i - 1.5) * 10; el(Math.cos(g) * l, Math.sin(g) * l, 15, 19, g + 1.57); ctx.fill(); }
+    ctx.restore();
+  }
+  ctx.scale(1 + hit * .06 - str * .07, 1 - hit * .06 + str * .2);
+  /* 頭：壓成一片 */
+  for (const s of [-1, 1]) { el(s * 296, 10, 46, 66); fs(C.skinD, 13); }
+  ctx.beginPath(); ctx.moveTo(-250, -160); ctx.quadraticCurveTo(-330, -330, -170, -330); ctx.lineTo(-190, -400); ctx.lineTo(-90, -346); ctx.lineTo(-60, -430); ctx.lineTo(20, -350); ctx.lineTo(90, -414); ctx.lineTo(120, -338); ctx.lineTo(214, -372); ctx.quadraticCurveTo(330, -300, 250, -160); ctx.closePath(); fs(C.ink, 13);
+  ctx.beginPath(); ctx.moveTo(-292, -40); ctx.bezierCurveTo(-300, -330, 300, -330, 292, -40); ctx.bezierCurveTo(330, 120, 280, 310, 0, 310); ctx.bezierCurveTo(-280, 310, -330, 120, -292, -40); ctx.closePath(); fs(C.skin, 14);
+  ctx.beginPath(); ctx.moveTo(-262, -120); ctx.quadraticCurveTo(-200, -262, 0, -262); ctx.quadraticCurveTo(200, -262, 262, -120); ctx.quadraticCurveTo(210, -226, 120, -216); ctx.lineTo(80, -182); ctx.lineTo(30, -222); ctx.lineTo(-30, -186); ctx.lineTo(-70, -224); ctx.quadraticCurveTo(-210, -226, -262, -120); ctx.closePath(); fs(C.ink, 6);
+  /* 貼在玻璃上的那一塊變白 */
+  ctx.beginPath(); ctx.moveTo(-226, 60); ctx.bezierCurveTo(-240, -40, -110, 20, -70, -50); ctx.bezierCurveTo(-40, -110, 50, -110, 74, -50); ctx.bezierCurveTo(110, 20, 246, -40, 230, 70); ctx.bezierCurveTo(230, 190, 130, 266, 0, 262); ctx.bezierCurveTo(-130, 266, -224, 190, -226, 60); ctx.closePath(); fs('#ffe9d4', 0);
+  ctx.beginPath(); ctx.arc(-150, 90, 40, 2.4, 4.4); fs(null, 8, C.skinD); ctx.beginPath(); ctx.arc(152, 90, 40, -1.2, .8); fs(null, 8, C.skinD);
+  /* 眼睛：一隻擠扁、一隻死撐 */
+  ctx.beginPath(); ctx.moveTo(-190, -96); ctx.lineTo(-104, -58); ctx.lineTo(-190, -22); fs(null, 17);
+  el(146, -62, 58, 64); fs(C.white, 13); el(tr([[12.4, 134], [12.5, 170]], t), tr([[12.4, -62], [12.5, -40]], t), 15, 17); fs(C.ink, 0);
+  line(-206, -150, -96, -128, 24); line(92, -164, 204, -150, 24);
+  /* 鼻子 */
+  el(0, 34, 92, 60); fs('#ffc09a', 13); el(-34, 42, 17, 23, .3); fs(C.ink, 0); el(34, 42, 17, 23, -.3); fs(C.ink, 0);
+  /* 嘴 */
+  ctx.beginPath(); ctx.moveTo(-136, 178); ctx.bezierCurveTo(-140, 110, -30, 116, 0, 140); ctx.bezierCurveTo(40, 112, 146, 116, 138, 184); ctx.bezierCurveTo(134, 250, -128, 252, -136, 178); ctx.closePath(); fs('#ff8d8d', 13);
+  ctx.beginPath(); ctx.ellipse(2, 184, 86, 24, 0, 0, TAU); fs(C.white, 10); for (const q of [-46, -14, 18, 50]) line(q, 166, q, 202, 6); line(-80, 184, 84, 184, 5);
+  ctx.restore();
+  /* 玻璃反光、門框、貼紙 */
+  ctx.fillStyle = 'rgba(255,255,255,.2)'; poly(1260, 0, 1330, 0, 800, 900, 730, 900); ctx.fill();
+  ctx.fillStyle = C.metal; ctx.fillRect(1480, 0, 120, 900); ctx.fillRect(0, 0, W, 44); line(1480, 44, 1480, 900, 12); line(0, 44, W, 44, 12);
+  ctx.save(); ctx.translate(1392, 96); ctx.rotate(.03); rr(-62, 0, 124, 430, 20); fs(C.yellow, 11); vlabel('靠近就開', 0, 66, 90, C.ink, 1.1); ctx.restore();
+  word('嘰————', 640, 170, 130, t, 12.9, 14, { col: C.white, st: .11, wob: 0, sp: .9, shake: 5, tilt: 0 });
+}
+/* 舞池燈光 */
+function disco(t, beat) {
+  ctx.fillStyle = 'rgba(28,8,78,.72)'; ctx.fillRect(-600, -500, 3200, 2000);
+  const cols = ['#ff3f8e', '#33e2ff', '#ffe03d', '#6dff7a'];
+  ctx.save(); ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 4; i++) {
+    const c = cols[(i + beat) % 4], x0 = 250 + i * 290, x1 = 690 + Math.sin(t * 2.6 + i * 1.7) * 330;
+    ctx.globalAlpha = .42; ctx.fillStyle = c; poly(x0 - 14, 90, x0 + 14, 90, x1 + 120, 770, x1 - 120, 770); ctx.fill(); ctx.globalAlpha = .6; el(x1, 770, 122, 26); ctx.fill();
+  }
+  for (let i = 0; i < 46; i++) { const a = rnd(i) * TAU + t * .9, d = 160 + rnd(i * 3) * 620; ctx.globalAlpha = .8; ctx.fillStyle = cols[i % 4]; el(690 + Math.cos(a) * d, 440 + Math.sin(a) * d * .55, 6 + rnd(i * 7) * 7, 5 + rnd(i * 7) * 5); ctx.fill(); }
+  ctx.restore();
+  /* 球 */
+  line(690, -50, 690, 190, 7); ctx.save(); el(690, 226, 50); fs('#d9d6f2', 0); ctx.clip();
+  for (let r = -2; r <= 2; r++) for (let q = -4; q < 5; q++) { const x = ((q * 22 + t * 60) % 110 + 110) % 110 - 55; ctx.fillStyle = [cols[(r + q + 12 + beat) % 4], '#fff', '#9f93d8'][(r * 2 + q + 24) % 3]; ctx.fillRect(690 + x * Math.sqrt(1 - (r * 20 / 54) ** 2), 217 + r * 20, 18, 17); } ctx.restore(); el(690, 226, 50); fs(null, 8);
+  spark(664, 200, 20 + 14 * Math.sin(t * 16));
+}
+/* 想法泡泡：鴿子＝開門 */
+function thought(t) {
+  const a = 26.14, b = 27.02; if (t < a || t > b) return;
+  const k = E.back(cl((t - a) / .2)) * (t > b - .1 ? (b - t) / .1 : 1);
+  ctx.save(); ctx.translate(600, 380); ctx.scale(k, k); ctx.translate(-590, -330);
+  el(598, 344, 9); fs(C.white, 7); el(574, 318, 14); fs(C.white, 7);
+  const cs = [[300, 250, 62], [370, 196, 66], [456, 200, 66], [532, 252, 70], [468, 306, 58], [376, 306, 60]];
+  cs.forEach(c => { el(...c); fs(null, 15); }); cs.forEach(c => { el(...c); fs(C.white, 0); }); rr(300, 200, 220, 110, 30); fs(C.white, 0);
+  pigeon({ x: 330, gy: 306, s: .72, lid: .3, px: .4 });
+  if (t > 26.46) label('＝', 416, 252, 72);
+  if (t > 26.66) { const q = E.back(sg(t, 26.66, 26.8)); ctx.save(); ctx.translate(504, 252); ctx.scale(q, q); rr(-36, -56, 72, 112, 4); fs(C.warm2, 7); for (const s of [-1, 1]) { rr(s > 0 ? 28 : -48, -56, 20, 112, 3); fs('#a8e8f0', 6); } label('開', 0, 0, 46); ctx.restore(); }
+  ctx.restore();
+}
+
+/* =====================================================================
+   主畫面
+   ===================================================================== */
+function draw(t) {
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+  if (t >= 12 && t < 14.1) glassFace(t);
+  else if (t < 34.6) actStreet(t);
+  else actRoom(t);
+  ctx.restore();
+}
+function actStreet(t) {
+  const dance = t >= 14.1 && t < 17.3, beat = Math.max(0, Math.floor((t - B0) / BT));
+  const m = manAt(t), g = pigeonAt(t), op = doorOpen(t);
+  ctx.save(); camera(CAM, t);
+  street(t, op, sensorAt(t));
+  if (dance) disco(t, beat);
+  if (t > 2 && t < 3.9) for (let i = 0; i < 9; i++) puff(-60 + i * 110, 756, (t - 2.12 - i * .13) / .42, .8, 3, i);
+  puff(880, 758, (t - 3.18) / .5, 1.3, 7, 3);
+  if (g && g.x > 900) throughDoor(DOOR, () => pigeon(g));
+  if (t > 2 && !(t > 11.24 && t < 11.76)) {
+    if (m.x > 900 && t > 30) throughDoor(DOOR, () => man(m));
+    else if (t > 9.17 && t < 9.7) { const u = t - 9.17; pancake(m.x, 750, 1 - Math.exp(-u * 9) * Math.cos(u * 48) * .55); }
+    else man(m);
+  }
+  if (g && g.x <= 900) pigeon(g);
+  if (t > 9.16 && t < 9.7) { for (const q of [-1, 1]) puff(846 + q * (250 + 160 * E.out(sg(t, 9.16, 9.5))), 758, (t - 9.16) / .36, 1.1, 4, 9 + q); }
+  if (t > 11.76 && t < 12) for (let i = 0; i < 4; i++) puff(m.x - 90 - i * 150, 756, .25 + i * .18, 1.4, 4, i);
+  thought(t);
+  if (t > 33.02 && t < 33.5) { spark(790, 420, 54 * Math.sin(Math.PI * sg(t, 33.02, 33.42)), C.yellow); spark(838, 366, 26 * Math.sin(Math.PI * sg(t, 33.12, 33.46)), C.white); }
+  /* 風吹過 */
+  if (t > 17.5 && t < 18.7) { const u = sg(t, 17.5, 18.7); ctx.save(); ctx.translate(mix(120, 1150, u), 520 + Math.sin(u * 11) * 90 + u * 120); ctx.rotate(u * 15); ctx.beginPath(); ctx.moveTo(-24, 0); ctx.quadraticCurveTo(0, -24, 26, 0); ctx.quadraticCurveTo(0, 22, -24, 0); ctx.closePath(); fs(C.yellow, 7); line(-24, 0, 12, 0, 4); ctx.restore();
+    for (let i = 0; i < 3; i++) { const v = sg(t, 17.5 + i * .12, 18.4 + i * .12); if (v > 0 && v < 1) { const x = mix(-100, 1250, v), y = 380 + i * 120; ctx.beginPath(); ctx.moveTo(x - 260, y); ctx.bezierCurveTo(x - 160, y - 40, x - 80, y + 30, x, y); fs(null, 8, C.white); } } }
+  ctx.restore();
+
+  /* ---- 以下是貼在鏡頭上的字與效果 ---- */
+  if (t > 2.05 && t < 3.2) {
+    for (let i = 0; i < 12; i++) { const y = 300 + rnd(i) * 420, x = 1500 - ((t * 2600 + rnd(i * 3) * 1900) % 1900); line(x, y, x + 150 + rnd(i * 5) * 150, y, 6, 'rgba(255,255,255,.8)'); }
+    for (let i = 0; i < 6; i++) word('噠', 120 + i * 118, 812 - (i % 2) * 34, 84, t, 2.12 + i * .15, 2.12 + i * .15 + .5, { col: C.yellow });
+  }
+  const bx = m.x + mix(70, -190, E.sm(sg(m.x, 420, 740)));
+  bubble(bx, 214, 372, 124, m.x + 6, 344, t, 2.36, 3.5, () => label('要遲到了！', bx, 216, 62));
+  word('嘰——', 1010, 780, 120, t, 3.18, 3.86, { col: C.white, st: .05, rot: -.06, shake: 5, tilt: 0, wob: 0, sp: .9 });
+  word('咻', 300, 260, 150, t, 5.98, 6.5, { col: C.white, rot: -.2 }); word('咻', 1180, 170, 130, t, 6.16, 6.66, { col: C.white, rot: .2 }); word('咻咻咻', 330, 470, 120, t, 6.34, 6.84, { col: C.yellow, rot: -.1, shake: 10 });
+  word('蹦！', 400, 620, 230, t, 7.96, 8.5, { col: C.yellow, rot: -.1, tall: 1.15 });
+  word('咚！', 420, 300, 270, t, 9.16, 9.72, { col: C.white, burst: C.band, rot: -.08, br: 1.1, bw: 1.35, st: .02, sp: .88 });
+  if (t > 11.76 && t < 12) for (let i = 0; i < 26; i++) { const y = 200 + rnd(i) * 600, x = rnd(i * 3 + Math.floor(t * 30)) * 1200 - 200; line(x, y, x + 300 + rnd(i) * 500, y, 8, i % 3 ? C.white : C.yellow); }
+  word('衝！', 700, 230, 260, t, 11.68, 12, { col: C.yellow, rot: -.08, st: .02, shake: 14, sp: .9 });
+  if (dance) for (let i = 0; i < 7; i++) word(i % 2 ? '次' : '動', i % 2 ? 1230 : 330, i % 4 < 2 ? 330 : 560, 210, t, B0 + i * BT, B0 + i * BT + .36, { col: ['#ff6fae', '#5de9ff', '#ffe03d', '#8dff96'][i % 4], rot: i % 2 ? .12 : -.12 });
+  word('呼～', 330, 300, 120, t, 17.62, 18.5, { col: C.white, st: .12, rot: -.04 });
+  if (g && g.on) for (let k = 0; k < 4; k++) { const a = 18.2 + k * .75; word('咕', 170 + k * 190, 556, 84, t, a, a + .5, { col: C.white, rise: 60, rot: k % 2 ? .1 : -.1 }); }
+  for (const a of [21.66, 32.06]) {
+    if (t > a && t < a + 1.1) {
+      const u = t - a; if (u < .5) focus(980, 420, 540, '#fff6b8', Math.floor(t * 12), 1 - u * 1.6);
+      word('叮咚！', 336, 190, 216, t, a, a + 1.06, { col: C.yellow, st: .12, rot: -.07, sp: .92 });
+    }
+  }
+  word('唰', 1000, 420, 170, t, 23.1, 23.62, { col: C.white, rot: .06 });
+  if (t > 24.3 && t < 24.98) { focus(720, 420, 520, C.ink, 5, .9); word('喀！', 1130, 300, 230, t, 24.32, 24.98, { col: C.white, rot: .08, sp: .9, st: .02 }); }
+  if (t > 25 && t < 25.94) { for (let i = 0; i < 9; i++) line(980 + i * 64, 0, 980 + i * 64, 150 + rnd(i) * 230, 7, 'rgba(36,26,69,.75)'); }
+  word('叮！', 1180, 260, 190, t, 26.98, 27.4, { col: C.yellow, rot: .1, sp: .9 });
+  for (let k = 0; k < 5; k++) { const a = 28.66 + k * .53; word('咕', [1090, 1160, 1090, 1170, 1110][k], [300, 250, 280, 240, 260][k], 120 + k * 14, t, a, a + .46, { col: C.white, rot: k % 2 ? .12 : -.08 }); }
+  if (t > 33) word('哼！', 440, 330, 170, t, 33.04, 33.7, { col: C.white, rot: -.08 });
+  if (t < 2) title(t);
+}
+function actRoom(t) {
+  const m = man2At(t), open1 = tr([[35.12, 1], [35.34, 0, E.in]], t), sip = tr([[38.2, 0], [38.5, 1, E.io], [39.1, 1], [39.4, 0, E.io]], t);
+  const e2 = { px: .4, py: -.3, lid: tr([[36.5, .5], [36.62, .5], [36.8, 1]], t), on: 0 };
+  ctx.save(); camera(CAM2, t);
+  room(t, open1, e2);
+  /* 第一道門 */
+  const door1 = () => { doorPanels(D1, open1, ['', '']); doorWall(D1, 900, '#b7a3e6', '#a992de', open1, { px: 0, py: 0, lid: .5 }, null); };
+  /* 第一道門外面還是街上 */
+  ctx.save(); ctx.beginPath(); ctx.moveTo(-600, -400); ctx.lineTo(-60, -400); ctx.lineTo(-60, 690); ctx.lineTo(290, 810); ctx.lineTo(290, 1400); ctx.lineTo(-600, 1400); ctx.closePath(); holePath(D1); ctx.clip();
+  ctx.fillStyle = C.sky; ctx.fillRect(-600, -400, 1000, 1100); ctx.fillStyle = C.sky2; ctx.fill(HALF); ctx.fillStyle = C.city; ctx.fill(CITY); ctx.fillStyle = C.city2; ctx.fill(CITYW);
+  ctx.fillStyle = C.hedge; ctx.fillRect(-600, 610, 1000, 80); line(-600, 610, 400, 610, 8); ctx.fillStyle = C.walk; ctx.fillRect(-600, 660, 1000, 700); line(-600, 660, 400, 660, 8);
+  ctx.restore();
+  if (m.x < 420) man(m); /* 剛進門：被近側的牆擋住一半 */
+  door1();
+  cafe(t, sip, { px: .7, py: .25, lid: tr([[38.5, .42], [38.7, .55]], t), ps: 1.1 });
+  /* 第二道門 */
+  doorPanels(D2, 0, ['自動門', '第二道']);
+  doorWall(D2, 900, '#b7a3e6', '#a992de', 0, e2, () => { rr(108, -632, 224, 88, 14); fs(C.yellow, 8); label('自動門', 220, -586, 62); });
+  rr(1106, -200, 26, 1012, 2); fs('#7d66bd', 8);
+  if (m.x >= 420) man(m);
+  if (t > 36.02 && t < 36.42) for (const a of [-1.25, -.65, 0, .65, 1.25]) { const u = E.out(sg(t, 36.02, 36.42)), d = 34 + u * 40, q = d + 34 * (1 - u) + 4, c = Math.cos(a), z = Math.sin(a); line(918 + c * d, 470 + z * d, 918 + c * q, 470 + z * q, 18); line(918 + c * d, 470 + z * d, 918 + c * q, 470 + z * q, 8, C.white); }
+  /* 咖啡熱氣 */
+  if (t > 36.7) for (let i = 0; i < 2; i++) { const x = 1330 + i * 20 + sip * 10, y = 460 - sip * 62, q = Math.sin(t * 3 + i * 2) * 9; ctx.save(); ctx.globalAlpha = .85; ctx.beginPath(); ctx.moveTo(x, y); ctx.bezierCurveTo(x - 14 + q, y - 20, x + 14 - q, y - 34, x + q * .4, y - 58); fs(null, 7, C.white); ctx.restore(); }
+  ctx.restore();
+  word('唰', 300, 330, 150, t, 35.16, 35.66, { col: C.white, rot: -.06 });
+  word('叩！', 560, 250, 260, t, 36.02, 36.64, { col: C.white, burst: C.tie, rot: -.08, st: .02, br: 1.05, bw: 1.35, sp: .88 });
+  word('嘶～～', 1036, 300, 112, t, 38.5, 39.26, { col: C.white, st: .12, rot: -.05, wob: .04 });
+  bubble(1082, 226, 250, 144, 1236, 356, t, 39.42, 99, () => label('咕。', 1096, 228, 88));
+}
+
+/* =====================================================================
+   播放：用時鐘算時間；分頁切走就暫停，回來接著播
+   ===================================================================== */
+let k = 1, t0 = null, done = false, hiddenAt = null, last = 0;
+function fit() {
+  const s = Math.min(innerWidth / W, innerHeight / H), d = Math.min(window.devicePixelRatio || 1, 2);
+  cv.style.width = Math.round(W * s) + 'px'; cv.style.height = Math.round(H * s) + 'px';
+  cv.width = Math.max(1, Math.round(W * s * d)); cv.height = Math.max(1, Math.round(H * s * d)); k = cv.width / W;
+  frame(last);
+}
+function frame(T) {
+  last = T; ctx.setTransform(k, 0, 0, k, 0, 0); draw(Math.min(T, DUR - .001));
+  const a = sg(T, DUR, DUR + .35);
+  if (a > 0) { ctx.save(); ctx.globalAlpha = a; ctx.setTransform(k, 0, 0, k, 0, 0); rr(36, 818, 252, 56, 28); fs(C.ink, 0); label('點一下重播', 178, 847, 32, C.white, 700); poly(62, 833, 62, 861, 86, 847); fs(C.yellow, 0); ctx.restore(); }
+}
+function loop(now) {
+  if (t0 === null) t0 = now;
+  const T = (now - t0) / 1000; frame(Math.max(0, T));
+  if (T < DUR + .4) requestAnimationFrame(loop); else { done = true; cv.style.cursor = 'pointer'; }
+}
+function replay() { if (!done) return; done = false; t0 = null; cv.style.cursor = 'default'; requestAnimationFrame(loop); }
+addEventListener('click', replay);
+addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') replay(); });
+addEventListener('resize', fit);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = performance.now(); else if (hiddenAt !== null) { if (t0 !== null) t0 += performance.now() - hiddenAt; hiddenAt = null; }
+});
+fit();
+requestAnimationFrame(loop);
+</script>
+<!-- EmilyDuet:start -->
+<a id="ed-credit" href="https://www.youtube.com/channel/UC3T-DiCgDp4_JdcTGE6ZIFQ" target="_blank" rel="noopener" style="position:fixed;left:0;top:50%;transform:translateY(-50%);z-index:2147483647;writing-mode:vertical-rl;padding:10px 4px;border-radius:0 7px 7px 0;background:rgba(12,15,26,.55);color:#fff;font:600 12px/1.2 system-ui,'Microsoft JhengHei',sans-serif;letter-spacing:.06em;text-decoration:none">EmilyDuet</a>
+<script>(()=>{const a=document.getElementById('ed-credit'),h=location.hostname;for(const k of['pointerdown','mousedown','touchstart','click'])a.addEventListener(k,e=>e.stopPropagation());
+if(h&&h!=='emilyduet.github.io'&&!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(h)){a.textContent='原作 EmilyDuet，看原版';a.href='https://emilyduet.github.io/opus-demos/works/door/xhigh/'}
+console.log('%cEmilyDuet','font:700 22px sans-serif;color:#ff8a5c','\n原版：https://emilyduet.github.io/opus-demos/works/door/xhigh/\n頻道：https://www.youtube.com/channel/UC3T-DiCgDp4_JdcTGE6ZIFQ\n授權：CC BY-NC 4.0，分享請標示出處')})()</script>
+<!-- EmilyDuet:end -->
+</body>
+</html>
