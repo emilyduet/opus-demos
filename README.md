@@ -23,9 +23,12 @@
 | [走進照片裡](https://emilyduet.github.io/opus-demos/works/photo/low/) | low | 10 分 55 秒 | 12 | 540 | [筆記](works/photo/low/design-notes.md) |
 | [走進照片裡](https://emilyduet.github.io/opus-demos/works/photo/medium/) | medium | 14 分 33 秒 | 20 | 601 | [筆記](works/photo/medium/design-notes.md) |
 | [走進照片裡](https://emilyduet.github.io/opus-demos/works/photo/high/) | high | 21 分 01 秒 | 21 | 857 | [筆記](works/photo/high/design-notes.md) |
+| [走進照片裡](https://emilyduet.github.io/opus-demos/works/photo/xhigh/) | xhigh | 41 分 28 秒 | 56 | 1,076 | [筆記](works/photo/xhigh/design-notes.md) |
 
 ## 影片
 - [自動門不理我](https://youtu.be/odwRcSfDsT4)
+- [多煮一碗](https://youtu.be/9N78vy_e844)
+- [夜市撈金魚](https://youtu.be/Al0Q4Mt5U6g)
 
 ## 拿去用
 

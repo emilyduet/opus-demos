@@ -118,5 +118,13 @@
   "tok": 134295,
   "checks": 21,
   "lines": 857
+ },
+ {
+  "t": "photo",
+  "e": "xhigh",
+  "time": "41 分 28 秒",
+  "tok": 219188,
+  "checks": 56,
+  "lines": 1076
  }
 ]
