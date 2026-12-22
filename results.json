@@ -24,6 +24,14 @@
   "lines": 607
  },
  {
+  "t": "fish",
+  "e": "xhigh",
+  "time": "26 分 37 秒",
+  "tok": 167680,
+  "checks": 26,
+  "lines": 1034
+ },
+ {
   "t": "bowl",
   "e": "low",
   "time": "7 分 20 秒",
@@ -46,6 +54,14 @@
   "tok": 82921,
   "checks": 5,
   "lines": 767
+ },
+ {
+  "t": "bowl",
+  "e": "xhigh",
+  "time": "23 分 44 秒",
+  "tok": 158192,
+  "checks": 7,
+  "lines": 1304
  },
  {
   "t": "door",
