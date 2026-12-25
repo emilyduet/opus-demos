@@ -42,6 +42,9 @@
 - [多煮一碗](https://youtu.be/9N78vy_e844)
 - [夜市撈金魚](https://youtu.be/Al0Q4Mt5U6g)
 - [走進照片裡](https://youtu.be/oZeSOlJPTYI)
+- [跨年煙火師](https://youtu.be/guAs4aphXGQ)
+- [再睡五分鐘](https://youtu.be/CU_JF8NJ800)
+- [小夜燈](https://youtu.be/1vb6T5azsyA)
 
 ## 拿去用
 
