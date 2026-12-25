@@ -1,5 +1,37 @@
 [
  {
+  "t": "firework",
+  "e": "low",
+  "time": "8 分 16 秒",
+  "tok": 53271,
+  "checks": 8,
+  "lines": 535
+ },
+ {
+  "t": "firework",
+  "e": "medium",
+  "time": "9 分 02 秒",
+  "tok": 60361,
+  "checks": 9,
+  "lines": 680
+ },
+ {
+  "t": "firework",
+  "e": "high",
+  "time": "14 分 48 秒",
+  "tok": 97542,
+  "checks": 18,
+  "lines": 673
+ },
+ {
+  "t": "firework",
+  "e": "xhigh",
+  "time": "23 分 49 秒",
+  "tok": 160044,
+  "checks": 26,
+  "lines": 1002
+ },
+ {
   "t": "fish",
   "e": "low",
   "time": "9 分 15 秒",
@@ -32,36 +64,36 @@
   "lines": 1034
  },
  {
-  "t": "bowl",
+  "t": "clock",
   "e": "low",
-  "time": "7 分 20 秒",
-  "tok": 47238,
-  "checks": 4,
-  "lines": 548
+  "time": "5 分 57 秒",
+  "tok": 40677,
+  "checks": 3,
+  "lines": 347
  },
  {
-  "t": "bowl",
+  "t": "clock",
   "e": "medium",
-  "time": "8 分 34 秒",
-  "tok": 55660,
-  "checks": 4,
-  "lines": 485
- },
- {
-  "t": "bowl",
-  "e": "high",
-  "time": "13 分 01 秒",
-  "tok": 82921,
+  "time": "8 分 03 秒",
+  "tok": 55319,
   "checks": 5,
-  "lines": 767
+  "lines": 605
  },
  {
-  "t": "bowl",
+  "t": "clock",
+  "e": "high",
+  "time": "12 分 44 秒",
+  "tok": 80701,
+  "checks": 6,
+  "lines": 832
+ },
+ {
+  "t": "clock",
   "e": "xhigh",
-  "time": "23 分 44 秒",
-  "tok": 158192,
-  "checks": 7,
-  "lines": 1304
+  "time": "20 分 15 秒",
+  "tok": 134283,
+  "checks": 25,
+  "lines": 1019
  },
  {
   "t": "door",
@@ -94,6 +126,70 @@
   "tok": 117928,
   "checks": 27,
   "lines": 972
+ },
+ {
+  "t": "lamp",
+  "e": "low",
+  "time": "7 分 22 秒",
+  "tok": 49486,
+  "checks": 4,
+  "lines": 508
+ },
+ {
+  "t": "lamp",
+  "e": "medium",
+  "time": "9 分 50 秒",
+  "tok": 66807,
+  "checks": 5,
+  "lines": 566
+ },
+ {
+  "t": "lamp",
+  "e": "high",
+  "time": "15 分 36 秒",
+  "tok": 103537,
+  "checks": 9,
+  "lines": 970
+ },
+ {
+  "t": "lamp",
+  "e": "xhigh",
+  "time": "32 分 27 秒",
+  "tok": 194713,
+  "checks": 34,
+  "lines": 1068
+ },
+ {
+  "t": "bowl",
+  "e": "low",
+  "time": "7 分 20 秒",
+  "tok": 47238,
+  "checks": 4,
+  "lines": 548
+ },
+ {
+  "t": "bowl",
+  "e": "medium",
+  "time": "8 分 34 秒",
+  "tok": 55660,
+  "checks": 4,
+  "lines": 485
+ },
+ {
+  "t": "bowl",
+  "e": "high",
+  "time": "13 分 01 秒",
+  "tok": 82921,
+  "checks": 5,
+  "lines": 767
+ },
+ {
+  "t": "bowl",
+  "e": "xhigh",
+  "time": "23 分 44 秒",
+  "tok": 158192,
+  "checks": 7,
+  "lines": 1304
  },
  {
   "t": "photo",
